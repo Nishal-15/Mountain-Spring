@@ -1,7 +1,8 @@
 /**
  * ui.js
- * Canvas UI renderer for GameState views: MENU, TUTORIAL, PLAYING, PAUSED,
- * LEVEL_COMPLETE, WIN, LOSE, plus the toggleable debug FPS counter.
+ * Canvas UI renderer: gameplay HUD (score, level, timer, blockages cleared,
+ * flow-progress bar), state overlays (MENU, TUTORIAL, PAUSED, LEVEL_COMPLETE,
+ * WIN, LOSE), and debug FPS counter.
  */
 
 /**
@@ -29,12 +30,28 @@ function traceRoundedRect(ctx, x, y, width, height, radius) {
 }
 
 /**
+ * Formats seconds as MM:SS for countdown display.
+ * @param {number} seconds
+ * @returns {string}
+ */
+function formatCountdown(seconds) {
+  const clamped = Math.max(0, Math.ceil(seconds));
+  const mins = Math.floor(clamped / 60);
+  const secs = clamped % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+/**
  * Renders active UI layers based on GameState.state.
  * @param {CanvasRenderingContext2D} ctx - Canvas 2D rendering context.
  * @param {object} GameState - Central GameState object.
  */
 export function renderUI(ctx, GameState) {
   const { STATES, state } = GameState;
+
+  if (state !== STATES.MENU) {
+    renderHUD(ctx, GameState);
+  }
 
   switch (state) {
     case STATES.MENU:
@@ -89,6 +106,127 @@ export function renderUI(ctx, GameState) {
   }
 
   renderControlHint(ctx, GameState);
+}
+
+/**
+ * Renders the top gameplay HUD: level, score, blockages cleared, flow bar, and timer.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {object} GameState
+ */
+function renderHUD(ctx, GameState) {
+  const hudY = 12;
+  const hudH = 42;
+  const flowRatio = Math.max(0, Math.min(1, GameState.water?.progress ?? 0));
+  const flowPct = Math.round(flowRatio * 100);
+  const hasTimeLimit = (GameState.level?.timeLimit ?? 0) > 0;
+  const totalBlockers =
+    GameState.blockers?.length > 0
+      ? GameState.blockers.length
+      : GameState.totalBlockages;
+
+  const drawPill = (x, w) => {
+    traceRoundedRect(ctx, x, hudY, w, hudH, 10);
+    ctx.fillStyle = 'rgba(12, 26, 25, 0.82)';
+    ctx.fill();
+    ctx.lineWidth = 1.25;
+    ctx.strokeStyle = 'rgba(167, 224, 214, 0.35)';
+    ctx.stroke();
+  };
+
+  ctx.save();
+
+  // 1. Level pill
+  drawPill(16, 126);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.font = '600 10px "Segoe UI", system-ui, sans-serif';
+  ctx.fillStyle = '#9fe2e8';
+  ctx.fillText('LEVEL', 28, hudY + 13);
+  ctx.font = '700 16px "Segoe UI", system-ui, sans-serif';
+  ctx.fillStyle = '#f2faf6';
+  ctx.fillText(`Level ${GameState.currentLevel}`, 28, hudY + 29);
+
+  // 2. Score pill
+  drawPill(154, 130);
+  ctx.font = '600 10px "Segoe UI", system-ui, sans-serif';
+  ctx.fillStyle = '#9fe2e8';
+  ctx.fillText('SCORE', 166, hudY + 13);
+  ctx.font = '700 16px Consolas, "Courier New", monospace';
+  ctx.fillStyle = '#ffd166';
+  ctx.fillText(String(GameState.score).padStart(4, '0'), 166, hudY + 29);
+
+  // 3. Blockages-cleared counter pill
+  drawPill(296, 152);
+  ctx.font = '600 10px "Segoe UI", system-ui, sans-serif';
+  ctx.fillStyle = '#9fe2e8';
+  ctx.fillText('CLEARED', 308, hudY + 13);
+  ctx.font = '700 16px Consolas, "Courier New", monospace';
+  ctx.fillStyle = '#7ef0a6';
+  ctx.fillText(`${GameState.blockagesCleared}/${totalBlockers}`, 308, hudY + 29);
+
+  // 4. Flow-progress bar pill
+  const flowX = 460;
+  const flowW = 290;
+  drawPill(flowX, flowW);
+  ctx.font = '600 10px "Segoe UI", system-ui, sans-serif';
+  ctx.fillStyle = '#9fe2e8';
+  ctx.fillText('SPRING FLOW', flowX + 14, hudY + 13);
+
+  ctx.textAlign = 'right';
+  ctx.font = '700 11px Consolas, "Courier New", monospace';
+  ctx.fillStyle =
+    GameState.springFlowStatus === GameState.FLOW_STATUS.RESTORED
+      ? '#7ef0a6'
+      : '#d9f2ee';
+  ctx.fillText(
+    GameState.springFlowStatus === GameState.FLOW_STATUS.RESTORED
+      ? 'RESTORED'
+      : `${flowPct}%`,
+    flowX + flowW - 14,
+    hudY + 13
+  );
+
+  const barX = flowX + 14;
+  const barY = hudY + 24;
+  const barW = flowW - 28;
+  const barH = 10;
+
+  traceRoundedRect(ctx, barX, barY, barW, barH, 5);
+  ctx.fillStyle = '#1f3638';
+  ctx.fill();
+
+  if (flowRatio > 0) {
+    const fillW = Math.max(8, barW * flowRatio);
+    traceRoundedRect(ctx, barX, barY, fillW, barH, 5);
+    const barGrad = ctx.createLinearGradient(barX, 0, barX + barW, 0);
+    barGrad.addColorStop(0, '#36b5cf');
+    barGrad.addColorStop(1, '#7ef0a6');
+    ctx.fillStyle = barGrad;
+    ctx.fill();
+  }
+
+  // 5. Timer pill (neutral in Level 1, countdown in Level 2)
+  const timerX = 762;
+  const timerW = 182;
+  drawPill(timerX, timerW);
+  ctx.textAlign = 'left';
+  ctx.font = '600 10px "Segoe UI", system-ui, sans-serif';
+  ctx.fillStyle = '#9fe2e8';
+  ctx.fillText(hasTimeLimit ? 'TIME LEFT' : 'TIMER', timerX + 14, hudY + 13);
+
+  if (hasTimeLimit) {
+    const remaining = Math.max(0, GameState.timer);
+    ctx.font = '700 16px Consolas, "Courier New", monospace';
+    ctx.fillStyle =
+      remaining <= 10 ? '#ff7b7b' : remaining <= 20 ? '#ffd166' : '#f2faf6';
+    ctx.fillText(formatCountdown(remaining), timerX + 14, hudY + 29);
+  } else {
+    ctx.font = '600 13px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = '#a8dcd2';
+    ctx.fillText('Training (No Limit)', timerX + 14, hudY + 29);
+  }
+
+  ctx.restore();
 }
 
 /**
@@ -157,7 +295,7 @@ function renderMenuCard(ctx, GameState) {
  */
 function renderStateBanner(ctx, GameState, title, subtitle, accentColor) {
   const centerX = GameState.width / 2;
-  const centerY = GameState.height * 0.45;
+  const centerY = GameState.height * 0.48;
   const cardWidth = 480;
   const cardHeight = 128;
 
@@ -232,7 +370,8 @@ function renderPauseOverlay(ctx, GameState) {
 }
 
 /**
- * Draws the toggleable debug FPS counter and input diagnostics in the top-left corner.
+ * Draws the toggleable debug FPS counter and input diagnostics.
+ * Shifts neatly below the HUD bar when active gameplay HUD is displayed.
  * @param {CanvasRenderingContext2D} ctx - Canvas 2D rendering context.
  * @param {object} GameState - Central GameState object.
  */
@@ -242,8 +381,8 @@ function renderFpsCounter(ctx, GameState) {
   const fpsColor = fps >= 50 ? '#7ef0a6' : fps >= 30 ? '#ffd166' : '#ff7b7b';
   const mouse = GameState.input?.mouse;
 
-  const x = 14;
-  const y = 14;
+  const x = 16;
+  const y = GameState.state === GameState.STATES.MENU ? 14 : 62;
   const w = mouse ? (GameState.paused ? 314 : 254) : (GameState.paused ? 196 : 138);
   const h = 34;
 
@@ -293,7 +432,7 @@ function renderControlHint(ctx, GameState) {
   ctx.font = '500 12px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = 'rgba(232, 245, 239, 0.72)';
   ctx.fillText(
-    `State: ${GameState.state}  |  WASD/Arrows: Move  |  E/Space: Interact  |  R: Restart  |  P: Pause  |  F: FPS`,
+    `State: ${GameState.state}  |  WASD/Arrows: Move  |  E/Space: Interact  |  R: Restart  |  P: Pause  |  F: FPS  |  H: Hitboxes`,
     GameState.width - 16,
     GameState.height - 12
   );
