@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mountain Spring (G0491)</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="stage">
+    <!-- Fixed 960x540 single-screen puzzle canvas -->
+    <canvas
+      id="game-canvas"
+      width="960"
+      height="540"
+      aria-label="Mountain Spring 2D nature puzzle game"
+    >
+      Your browser does not support HTML5 Canvas.
+    </canvas>
+  </main>
+
+  <noscript>
+    <p class="noscript-message">Mountain Spring requires JavaScript enabled to run.</p>
+  </noscript>
+
+  <!-- ES6 module entry point (serve over HTTP/local dev server) -->
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
