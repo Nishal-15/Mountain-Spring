@@ -6,6 +6,7 @@
  */
 
 import { Sprite } from './sprite.js';
+import { CONFIG } from './config.js';
 import { rectsOverlap, pointToPolylineDistance } from './collision.js';
 import { CHANNEL_STATES, evaluateChannelGraph } from './channel.js';
 import { applyReclogPenalty, spawnFloatingPopup } from './scoring.js';
@@ -60,7 +61,8 @@ export class Blocker extends Sprite {
     this.cleared = Boolean(config.cleared);
     this.clearing = false;
     this.clearProgress = 0;
-    this.clearDuration = config.clearDuration ?? 0.45;
+    this.clearDuration =
+      config.clearDuration ?? CONFIG.CLEAR_TIMES[this.type] ?? 0.45;
 
     // Ice takes multiple hits to chip away; other types clear in 1 action
     this.maxHits =
@@ -686,6 +688,7 @@ export class MovingBlocker extends Blocker {
     this.telegraphing = false;
     this.telegraphTarget = null;
     this.telegraphPulse = 0;
+    this.reclogCooldown = 0;
   }
 
   /**
@@ -755,6 +758,10 @@ export class MovingBlocker extends Blocker {
    * @param {object} gameState
    */
   updateTelegraphAndCollisions(dt, gameState) {
+    if (this.reclogCooldown > 0) {
+      this.reclogCooldown = Math.max(0, this.reclogCooldown - dt);
+    }
+
     const channels = gameState?.channels ?? [];
     const targetChannel = this.channelId
       ? channels.find((ch) => ch.id === this.channelId)
@@ -773,7 +780,7 @@ export class MovingBlocker extends Blocker {
     this.telegraphTarget = null;
 
     // 1. Warning telegraph before hitting an OPEN channel
-    if (targetChannel && targetChannel.isOpen()) {
+    if (targetChannel && targetChannel.isOpen() && this.reclogCooldown <= 0) {
       const dist = pointToPolylineDistance(bcx, bcy, targetChannel.points);
       const hitDist = hitRadius(targetChannel);
       if (dist > hitDist && dist <= hitDist + 46) {
@@ -786,19 +793,22 @@ export class MovingBlocker extends Blocker {
     }
 
     // 2. Channel sprite collision: re-block any overlapped OPEN channel
-    for (const ch of channels) {
-      if (this.channelId && ch.id !== this.channelId) {
-        continue;
-      }
-      if (ch.isOpen() && touchesChannel(ch)) {
-        ch.setStatus(CHANNEL_STATES.BLOCKED);
-        this.spawnBurstParticles(12, true);
-        sound.playRockScrape();
-        if (typeof gameState?.triggerScreenShake === 'function') {
-          gameState.triggerScreenShake(7, 0.25);
+    if (this.reclogCooldown <= 0) {
+      for (const ch of channels) {
+        if (this.channelId && ch.id !== this.channelId) {
+          continue;
         }
-        applyReclogPenalty(gameState, this);
-        evaluateChannelGraph(channels);
+        if (ch.isOpen() && touchesChannel(ch)) {
+          ch.setStatus(CHANNEL_STATES.BLOCKED);
+          this.reclogCooldown = CONFIG.LEVEL_2.reclogCooldownSec;
+          this.spawnBurstParticles(12, true);
+          sound.playRockScrape();
+          if (typeof gameState?.triggerScreenShake === 'function') {
+            gameState.triggerScreenShake(7, 0.25);
+          }
+          applyReclogPenalty(gameState, this);
+          evaluateChannelGraph(channels);
+        }
       }
     }
 

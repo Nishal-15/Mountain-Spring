@@ -765,6 +765,9 @@ function renderFpsCounter(ctx, GameState) {
   if (GameState.paused) {
     ctx.fillStyle = '#ffd166';
     ctx.fillText('PAUSED', nextX, y + h / 2);
+  } else if (GameState.timeScale < 1) {
+    ctx.fillStyle = '#9fe2e8';
+    ctx.fillText(`SLOW ${GameState.timeScale}x`, nextX, y + h / 2);
   }
 
   ctx.restore();

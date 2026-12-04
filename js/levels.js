@@ -5,6 +5,8 @@
  * source/pool coordinates, player start positions, terrain bounds, and timers.
  */
 
+import { CONFIG } from './config.js';
+
 export const DEFAULT_ROCK_WALLS = [
   { id: 'wall-left-cliff', x: 0, y: 276, w: 122, h: 120 },
   { id: 'wall-right-cliff', x: 842, y: 280, w: 118, h: 132 },
@@ -21,7 +23,7 @@ export const LEVELS = [
   {
     id: 1,
     name: 'Alpine Meadow (Training)',
-    timeLimit: 0, // No countdown pressure in Level 1 training
+    timeLimit: CONFIG.LEVEL_1.timeLimit, // No countdown pressure in Level 1 training
     playBounds: { ...DEFAULT_PLAY_BOUNDS },
     source: { x: 82, y: 320, w: 96, h: 74 },
     pool: { x: 720, y: 382, w: 148, h: 88, fillRatio: 0 },
@@ -97,13 +99,13 @@ export const LEVELS = [
       { id: 'l1-rock', type: 'ROCK', channelId: 'l1-upper-1', x: 368, y: 340, w: 52, h: 44 },
       { id: 'l1-log', type: 'LOG', channelId: 'l1-lower-1', x: 374, y: 438, w: 76, h: 36 },
       { id: 'l1-mud', type: 'MUD', channelId: 'l1-lower-2', x: 522, y: 416, w: 58, h: 40 },
-      { id: 'l1-ice', type: 'ICE', channelId: 'l1-outlet', x: 636, y: 392, w: 52, h: 46, maxHits: 3 },
+      { id: 'l1-ice', type: 'ICE', channelId: 'l1-outlet', x: 636, y: 392, w: 52, h: 46, maxHits: CONFIG.LEVEL_1.iceMaxHits },
     ],
   },
   {
     id: 2,
     name: 'Shifting Gorge',
-    timeLimit: 55, // Tighter countdown in Level 2
+    timeLimit: CONFIG.LEVEL_2.timeLimit, // Fair Medium challenge countdown in Level 2
     playBounds: { ...DEFAULT_PLAY_BOUNDS },
     source: { x: 82, y: 320, w: 96, h: 74 },
     pool: { x: 720, y: 382, w: 148, h: 88, fillRatio: 0 },
@@ -197,7 +199,7 @@ export const LEVELS = [
         w: 76,
         h: 36,
         moving: true,
-        speed: 56,
+        speed: CONFIG.LEVEL_2.logDriftSpeed,
         pingPong: true,
         waypoints: [
           { x: 344, y: 326 },
@@ -214,7 +216,7 @@ export const LEVELS = [
         w: 52,
         h: 44,
         moving: true,
-        speed: 58,
+        speed: CONFIG.LEVEL_2.rockPatrolSpeed,
         pingPong: true,
         waypoints: [
           { x: 374, y: 366 },
@@ -230,9 +232,9 @@ export const LEVELS = [
         y: 312,
         w: 54,
         h: 46,
-        maxHits: 2,
+        maxHits: CONFIG.LEVEL_2.iceSliderMaxHits,
         moving: true,
-        speed: 30,
+        speed: CONFIG.LEVEL_2.iceSliderSpeed,
         pingPong: false,
         waypoints: [
           { x: 504, y: 312 },
@@ -256,7 +258,7 @@ export const LEVELS = [
         y: 388,
         w: 52,
         h: 46,
-        maxHits: 3,
+        maxHits: CONFIG.LEVEL_2.outletIceMaxHits,
       },
     ],
   },

@@ -4,13 +4,14 @@
  */
 
 import { Sprite } from './sprite.js';
+import { CONFIG } from './config.js';
 import { evaluateChannelGraph } from './channel.js';
 import { awardFastRestorationBonus } from './scoring.js';
 import { sound } from './audio.js';
 
-const WATER_FLOW_PIXELS_PER_SECOND = 165;
-const POOL_FILL_RATE_PER_SECOND = 0.6;
-const BLOOM_GROW_RATE_PER_SECOND = 0.75;
+const WATER_FLOW_PIXELS_PER_SECOND = CONFIG.WATER.flowSpeedPxPerSec;
+const POOL_FILL_RATE_PER_SECOND = CONFIG.WATER.poolFillRate;
+const BLOOM_GROW_RATE_PER_SECOND = CONFIG.WATER.bloomGrowRate;
 
 /**
  * Returns true when water has reached the pool through an unbroken OPEN path.

@@ -5,6 +5,7 @@
  */
 
 import { getLevelDefinition, LEVELS } from './levels.js';
+import { CONFIG } from './config.js';
 import { createPlayer, updatePlayer, renderPlayer } from './player.js';
 import {
   createChannelNetwork,
@@ -26,6 +27,7 @@ import {
 import { renderDebugHitboxes } from './collision.js';
 import {
   createScoreBreakdown,
+  awardBlockerPoints,
   updateScorePopups,
   renderScorePopups,
 } from './scoring.js';
@@ -86,10 +88,11 @@ export const GameState = {
   springFlowStatus: SPRING_FLOW_STATUS.BLOCKED,
   loseReason: '',
   playerCrushes: 0,
-  maxPlayerCrushes: 3,
+  maxPlayerCrushes: CONFIG.PLAYER.maxCrushes,
 
   // Timing & debug diagnostics
   elapsedTime: 0,
+  timeScale: 1,
   uiAlpha: 1,
   showFps: false,
   showHitboxes: false,
@@ -201,6 +204,7 @@ export function initGame(input) {
   GameState.showHitboxes = false;
   GameState.fps = 0;
   GameState.frameTimeMs = 0;
+  GameState.timeScale = 1;
   loadLevel(1);
   if (input !== undefined) {
     GameState.input = input;
@@ -306,6 +310,18 @@ export function handleGlobalInput(input) {
   if (input.wasActionJustPressed('toggleHitboxes')) {
     toggleHitboxes();
   }
+
+  if (input.wasActionJustPressed('debugNextLevel')) {
+    debugSkipLevel();
+  }
+
+  if (input.wasActionJustPressed('debugClearAll')) {
+    debugClearAllBlockers();
+  }
+
+  if (input.wasActionJustPressed('debugSlowTime')) {
+    toggleSlowTime();
+  }
 }
 
 /**
@@ -394,6 +410,51 @@ export function toggleMute(nextMuted) {
 }
 
 /**
+ * Toggles slow-motion time scale for debugging moving blockers and water waves.
+ * @param {boolean} [nextSlow]
+ * @returns {number} Resulting timeScale.
+ */
+export function toggleSlowTime(nextSlow) {
+  const enableSlow =
+    typeof nextSlow === 'boolean' ? nextSlow : GameState.timeScale >= 1;
+  GameState.timeScale = enableSlow ? CONFIG.DEBUG.slowTimeScale : 1;
+  return GameState.timeScale;
+}
+
+/**
+ * Debug helper: skips to the next playable level (wraps 2 -> 1).
+ */
+export function debugSkipLevel() {
+  const next = (GameState.currentLevel % LEVELS.length) + 1;
+  loadLevel(next);
+  setState(GAME_STATES.PLAYING);
+}
+
+/**
+ * Debug helper: clears all remaining blockers and opens their linked channels.
+ */
+export function debugClearAllBlockers() {
+  for (const blocker of GameState.blockers) {
+    if (!blocker || blocker.cleared || blocker.clearing) {
+      continue;
+    }
+    blocker.hits = blocker.maxHits;
+    blocker.clearing = true;
+    blocker.clearProgress = 0;
+    blocker.spawnBurstParticles(12, true);
+    GameState.blockagesCleared += 1;
+    awardBlockerPoints(GameState, blocker, true, false);
+    if (blocker.channelId) {
+      const ch = GameState.channels.find((c) => c.id === blocker.channelId);
+      if (ch) {
+        ch.setStatus('OPEN');
+      }
+    }
+  }
+  evaluateChannelGraph(GameState.channels);
+}
+
+/**
  * Triggers a decaying screen-shake effect on world impacts.
  * @param {number} [intensity=5] - Max pixel offset.
  * @param {number} [duration=0.2] - Duration in seconds.
@@ -446,29 +507,30 @@ export function update(dt, input = GameState.input) {
     return;
   }
 
-  GameState.levelElapsed += dt;
+  const scaledDt = dt * (GameState.timeScale ?? 1);
+  GameState.levelElapsed += scaledDt;
 
   // Level 2+ countdown timer (Level 1 has timeLimit === 0 -> no countdown)
   if ((GameState.level?.timeLimit ?? 0) > 0 && GameState.timer > 0) {
-    GameState.timer = Math.max(0, GameState.timer - dt);
+    GameState.timer = Math.max(0, GameState.timer - scaledDt);
   }
 
-  updatePlayer(GameState.player, dt, GameState, input);
+  updatePlayer(GameState.player, scaledDt, GameState, input);
   for (const channel of GameState.channels) {
-    updateChannel(channel, dt, GameState);
+    updateChannel(channel, scaledDt, GameState);
   }
   for (const blocker of GameState.blockers) {
-    updateBlocker(blocker, dt, GameState);
+    updateBlocker(blocker, scaledDt, GameState);
   }
-  updateWater(GameState.water, dt, GameState);
+  updateWater(GameState.water, scaledDt, GameState);
   sound.updateWaterTrickle(GameState.water?.progress ?? 0, true);
   updateTutorial(GameState);
-  updateScorePopups(GameState, dt);
+  updateScorePopups(GameState, scaledDt);
 
   // Win or Lose transition checks
   if (isSpringRestored(GameState) && GameState.water?.pool?.fillRatio >= 0.95) {
-    GameState.restorationHoldTimer += dt;
-    if (GameState.restorationHoldTimer >= 1.1) {
+    GameState.restorationHoldTimer += scaledDt;
+    if (GameState.restorationHoldTimer >= CONFIG.WATER.celebrationHoldSec) {
       const hasNextLevel = GameState.currentLevel < LEVELS.length;
       sound.playWinJingle();
       setState(hasNextLevel ? GAME_STATES.LEVEL_COMPLETE : GAME_STATES.WIN);

@@ -17,6 +17,9 @@ export const ACTION_BINDINGS = Object.freeze({
   toggleFps: ['KeyF', 'Backquote'],
   toggleHitboxes: ['KeyH'],
   toggleMute: ['KeyM'],
+  debugNextLevel: ['KeyN'],
+  debugClearAll: ['KeyC'],
+  debugSlowTime: ['KeyT'],
 });
 
 const PREVENT_DEFAULT_CODES = new Set([
