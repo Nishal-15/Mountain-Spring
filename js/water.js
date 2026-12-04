@@ -4,6 +4,36 @@
  */
 
 import { Sprite } from './sprite.js';
+import { evaluateChannelGraph } from './channel.js';
+
+const WATER_FLOW_PIXELS_PER_SECOND = 165;
+const POOL_FILL_RATE_PER_SECOND = 0.6;
+const BLOOM_GROW_RATE_PER_SECOND = 0.75;
+
+/**
+ * Returns true when water has reached the pool through an unbroken OPEN path.
+ * @param {object} gameState - Central GameState object.
+ * @returns {boolean}
+ */
+export function isSpringRestored(gameState) {
+  if (!gameState) {
+    return false;
+  }
+
+  const channels = gameState.channels ?? [];
+  if (channels.length === 0) {
+    return false;
+  }
+
+  const graph = evaluateChannelGraph(channels);
+  if (!graph.reachesPool) {
+    return false;
+  }
+
+  return channels.some(
+    (seg) => seg.isPool && seg.reachable && seg.isOpen() && (seg.filled || seg.flowProgress >= 1)
+  );
+}
 
 /**
  * Procedural mountain spring headwater sprite (mossy rock archway + cascading spring).
@@ -225,25 +255,162 @@ export function createWaterSystem(config = {}) {
     pool,
     flowing: Boolean(config.flowing),
     progress: config.progress ?? 0,
+    restored: false,
+    restorationProgress: 0,
+    sparkles: [],
   };
 }
 
 /**
- * Advances water flow simulation through cleared channels.
+ * Advances water flow propagation (BFS from source through OPEN segments),
+ * animates advancing segment flowProgress, and fills the destination pool.
+ * Recalculates immediately whenever a segment opens or re-closes.
  * @param {object|null} water - Water system state.
  * @param {number} dt - Delta time in seconds.
  * @param {object} gameState - Central GameState object.
  */
 export function updateWater(water, dt, gameState) {
-  if (!water) {
+  if (!water || !gameState) {
     return;
   }
-  void dt;
-  void gameState;
+
+  const channels = gameState.channels ?? [];
+  const graph = evaluateChannelGraph(channels);
+
+  // Build upstream adjacency list so segments only advance once an upstream
+  // reachable feeder has completed filling (or this segment is a source).
+  const upstreamById = new Map();
+  for (const seg of channels) {
+    for (const nextId of seg.next) {
+      let list = upstreamById.get(nextId);
+      if (!list) {
+        list = [];
+        upstreamById.set(nextId, list);
+      }
+      list.push(seg);
+    }
+  }
+
+  let anyFlowing = false;
+  let poolFed = false;
+  let progressSum = 0;
+
+  for (const seg of channels) {
+    if (!seg.reachable || seg.isBlocked()) {
+      seg.flowProgress = 0;
+      seg.filled = false;
+      continue;
+    }
+
+    const upstream = upstreamById.get(seg.id) ?? [];
+    const hasActiveFeed =
+      seg.isSource ||
+      upstream.some((parent) => parent.reachable && parent.isOpen() && parent.flowProgress >= 1);
+
+    if (hasActiveFeed) {
+      const rate = WATER_FLOW_PIXELS_PER_SECOND / Math.max(1, seg.totalLength);
+      seg.flowProgress = Math.min(1, seg.flowProgress + rate * dt);
+      seg.filled = seg.flowProgress >= 1;
+      anyFlowing = true;
+    } else {
+      seg.flowProgress = 0;
+      seg.filled = false;
+    }
+
+    progressSum += seg.flowProgress;
+
+    if (seg.isPool && seg.filled) {
+      poolFed = true;
+    }
+  }
+
+  water.flowing = anyFlowing;
+
+  const restoredNow =
+    graph.reachesPool &&
+    poolFed;
+  water.restored = restoredNow;
+
+  if (restoredNow && water.pool) {
+    water.pool.fillRatio = Math.min(
+      1,
+      water.pool.fillRatio + POOL_FILL_RATE_PER_SECOND * dt
+    );
+    water.restorationProgress = Math.min(
+      1,
+      water.restorationProgress + BLOOM_GROW_RATE_PER_SECOND * dt
+    );
+    updateWaterSparkles(water, dt);
+  } else {
+    water.restorationProgress = Math.max(
+      0,
+      water.restorationProgress - BLOOM_GROW_RATE_PER_SECOND * dt
+    );
+    water.sparkles.length = 0;
+  }
+
+  // Express flow progress in [0, 1] along the active path toward the pool
+  if (restoredNow) {
+    water.progress = 0.75 + 0.25 * (water.pool?.fillRatio ?? 1);
+  } else {
+    const filledCount = channels.filter((c) => c.reachable && c.flowProgress > 0).length;
+    const partialSum = channels.reduce(
+      (acc, c) => acc + (c.reachable ? c.flowProgress : 0),
+      0
+    );
+    const targetSteps = Math.max(1, Math.min(channels.length, 4));
+    water.progress = Math.min(0.75, (partialSum / targetSteps) * 0.75);
+    void filledCount;
+  }
+
+  if (gameState.FLOW_STATUS) {
+    if (restoredNow) {
+      gameState.springFlowStatus = gameState.FLOW_STATUS.RESTORED;
+    } else if (graph.reachesPool || anyFlowing) {
+      gameState.springFlowStatus = gameState.FLOW_STATUS.FLOWING;
+    } else {
+      gameState.springFlowStatus = gameState.FLOW_STATUS.BLOCKED;
+    }
+  }
 }
 
 /**
- * Renders the spring source and destination pool sprites.
+ * Spawns and animates twinkling star sparkles above the restored pool and stream.
+ * @param {object} water
+ * @param {number} dt
+ */
+function updateWaterSparkles(water, dt) {
+  const pool = water.pool;
+  if (!pool) {
+    return;
+  }
+
+  if (water.sparkles.length < 18 && Math.random() < dt * 22) {
+    const angle = Math.random() * Math.PI * 2;
+    const rx = pool.w * 0.34 * Math.random();
+    const ry = pool.h * 0.26 * Math.random();
+    water.sparkles.push({
+      x: pool.x + pool.w * 0.5 + Math.cos(angle) * rx,
+      y: pool.y + pool.h * 0.54 + Math.sin(angle) * ry,
+      vy: -14 - Math.random() * 14,
+      size: 3.5 + Math.random() * 3.5,
+      life: 0.75 + Math.random() * 0.5,
+      maxLife: 1.1,
+    });
+  }
+
+  for (let i = water.sparkles.length - 1; i >= 0; i--) {
+    const sp = water.sparkles[i];
+    sp.y += sp.vy * dt;
+    sp.life -= dt;
+    if (sp.life <= 0) {
+      water.sparkles.splice(i, 1);
+    }
+  }
+}
+
+/**
+ * Renders the spring source, destination pool sprites, and restoration sparkles.
  * @param {CanvasRenderingContext2D} ctx - Canvas 2D rendering context.
  * @param {object|null} water - Water system state.
  * @param {object|null} [gameState=null] - Central GameState object.
@@ -254,4 +421,36 @@ export function renderWater(ctx, water, gameState = null) {
   }
   water.source?.draw(ctx, gameState);
   water.pool?.draw(ctx, gameState);
+
+  if (water.sparkles && water.sparkles.length > 0) {
+    drawSparkles(ctx, water.sparkles);
+  }
+}
+
+/**
+ * Draws 4-point twinkling star sparkles over restored water.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {Array<object>} sparkles
+ */
+function drawSparkles(ctx, sparkles) {
+  ctx.save();
+  for (const sp of sparkles) {
+    const alpha = Math.sin((sp.life / sp.maxLife) * Math.PI);
+    ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+    ctx.fillStyle = '#ffffff';
+
+    const r = sp.size;
+    ctx.beginPath();
+    ctx.moveTo(sp.x, sp.y - r);
+    ctx.lineTo(sp.x + r * 0.28, sp.y - r * 0.28);
+    ctx.lineTo(sp.x + r, sp.y);
+    ctx.lineTo(sp.x + r * 0.28, sp.y + r * 0.28);
+    ctx.lineTo(sp.x, sp.y + r);
+    ctx.lineTo(sp.x - r * 0.28, sp.y + r * 0.28);
+    ctx.lineTo(sp.x - r, sp.y);
+    ctx.lineTo(sp.x - r * 0.28, sp.y - r * 0.28);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
 }
