@@ -1,9 +1,11 @@
 /**
  * ui.js
  * Canvas UI renderer: gameplay HUD (score, level, timer, blockages cleared,
- * flow-progress bar), state overlays (MENU, TUTORIAL, PAUSED, LEVEL_COMPLETE,
- * WIN, LOSE), and debug FPS counter.
+ * flow-progress bar), Level 1 guided tutorial overlay, state overlays
+ * (MENU, TUTORIAL, PAUSED, LEVEL_COMPLETE, WIN, LOSE), and debug FPS counter.
  */
+
+import { renderTutorialOverlay } from './tutorial.js';
 
 /**
  * Draws a rounded rectangle path without relying on newer browser-only helpers.
@@ -53,6 +55,10 @@ export function renderUI(ctx, GameState) {
     renderHUD(ctx, GameState);
   }
 
+  if (state === STATES.PLAYING) {
+    renderTutorialOverlay(ctx, GameState);
+  }
+
   switch (state) {
     case STATES.MENU:
       renderMenuCard(ctx, GameState);
@@ -74,7 +80,7 @@ export function renderUI(ctx, GameState) {
         ctx,
         GameState,
         `LEVEL ${GameState.currentLevel} COMPLETE`,
-        `Flow: ${GameState.springFlowStatus}  •  Blockages Cleared: ${GameState.blockagesCleared}`,
+        `Spring Restored!  •  Press ENTER or Click for Level ${GameState.currentLevel + 1}`,
         '#7ef0a6',
         true
       );

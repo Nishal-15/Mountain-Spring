@@ -4,7 +4,7 @@
  * coordinator for Mountain Spring (G0491).
  */
 
-import { getLevelDefinition } from './levels.js';
+import { getLevelDefinition, LEVELS } from './levels.js';
 import { createPlayer, updatePlayer, renderPlayer } from './player.js';
 import {
   createChannelNetwork,
@@ -29,6 +29,7 @@ import {
   updateScorePopups,
   renderScorePopups,
 } from './scoring.js';
+import { createTutorialState, updateTutorial } from './tutorial.js';
 import { drawMountainScene } from './scene.js';
 import { renderUI } from './ui.js';
 
@@ -98,6 +99,8 @@ export const GameState = {
   walls: [],
   water: null,
   popups: [],
+  tutorial: null,
+  restorationHoldTimer: 0,
   input: null,
   setState,
 };
@@ -158,6 +161,8 @@ export function loadLevel(levelNumber, options = {}) {
   GameState.elapsedTime = 0;
   GameState.paused = false;
   GameState.popups = [];
+  GameState.restorationHoldTimer = 0;
+  GameState.tutorial = levelDef.id === 1 ? createTutorialState() : null;
 
   GameState.water = createWaterSystem({
     source: levelDef.source,
@@ -221,14 +226,25 @@ export function handleGlobalInput(input) {
     return;
   }
 
-  // Allow starting from MENU via Enter, Space, or canvas click
-  if (
-    GameState.state === GAME_STATES.MENU &&
-    (input.wasKeyJustPressed('Enter') ||
-      input.wasActionJustPressed('interact') ||
-      input.wasMouseJustPressed(0))
-  ) {
+  // Allow starting from MENU or advancing from LEVEL_COMPLETE via Enter, Space, or Click
+  const confirmPressed =
+    input.wasKeyJustPressed('Enter') ||
+    input.wasActionJustPressed('interact') ||
+    input.wasMouseJustPressed(0);
+
+  if (GameState.state === GAME_STATES.MENU && confirmPressed) {
     setState(GAME_STATES.PLAYING);
+    return;
+  }
+
+  if (GameState.state === GAME_STATES.LEVEL_COMPLETE && confirmPressed) {
+    const nextLevel = GameState.currentLevel + 1;
+    if (nextLevel <= LEVELS.length) {
+      loadLevel(nextLevel, { preserveScore: true });
+      setState(GAME_STATES.PLAYING);
+    } else {
+      setState(GAME_STATES.WIN);
+    }
     return;
   }
 
@@ -337,7 +353,19 @@ export function update(dt, input = GameState.input) {
     updateBlocker(blocker, dt, GameState);
   }
   updateWater(GameState.water, dt, GameState);
+  updateTutorial(GameState);
   updateScorePopups(GameState, dt);
+
+  // Win transition once water reaches the pool and fills for a brief celebration beat
+  if (isSpringRestored(GameState) && GameState.water?.pool?.fillRatio >= 0.95) {
+    GameState.restorationHoldTimer += dt;
+    if (GameState.restorationHoldTimer >= 1.1) {
+      const hasNextLevel = GameState.currentLevel < LEVELS.length;
+      setState(hasNextLevel ? GAME_STATES.LEVEL_COMPLETE : GAME_STATES.WIN);
+    }
+  } else {
+    GameState.restorationHoldTimer = 0;
+  }
 }
 
 /**
