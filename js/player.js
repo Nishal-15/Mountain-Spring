@@ -8,6 +8,7 @@ import { Sprite } from './sprite.js';
 import { moveWithCollisions, playerNearBlocker } from './collision.js';
 import { CHANNEL_STATES, evaluateChannelGraph } from './channel.js';
 import { awardBlockerPoints, isEfficientClearOrder } from './scoring.js';
+import { sound } from './audio.js';
 
 export const DEFAULT_TERRAIN_BOUNDS = Object.freeze({
   minX: 20,
@@ -380,6 +381,14 @@ export function updatePlayer(player, dt, gameState, input = null) {
     const outcome = target.interact(player);
 
     if (outcome.hit && gameState) {
+      if (target.type === 'ICE') {
+        sound.playIceChip(outcome.startedClear);
+      } else {
+        sound.playRockScrape();
+      }
+      if (typeof gameState.triggerScreenShake === 'function') {
+        gameState.triggerScreenShake(outcome.startedClear ? 5.5 : 3.5, 0.16);
+      }
       awardBlockerPoints(gameState, target, outcome.startedClear, efficientOrder);
     }
 

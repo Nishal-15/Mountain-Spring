@@ -767,13 +767,14 @@ function renderFpsCounter(ctx, GameState) {
  * @param {object} GameState - Central GameState object.
  */
 function renderControlHint(ctx, GameState) {
+  const muteTag = GameState.muted ? 'M: Unmute [MUTED]' : 'M: Mute';
   ctx.save();
   ctx.textAlign = 'right';
   ctx.textBaseline = 'bottom';
   ctx.font = '500 12px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = 'rgba(232, 245, 239, 0.72)';
   ctx.fillText(
-    `State: ${GameState.state}  |  WASD/Arrows: Move  |  E/Space: Interact  |  R: Restart  |  P: Pause  |  F: FPS  |  H: Hitboxes`,
+    `State: ${GameState.state}  |  WASD/Arrows: Move  |  E/Space: Interact  |  R: Restart  |  P: Pause  |  ${muteTag}  |  F: FPS  |  H: Hitboxes`,
     GameState.width - 16,
     GameState.height - 12
   );

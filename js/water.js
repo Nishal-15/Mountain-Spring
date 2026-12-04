@@ -6,6 +6,7 @@
 import { Sprite } from './sprite.js';
 import { evaluateChannelGraph } from './channel.js';
 import { awardFastRestorationBonus } from './scoring.js';
+import { sound } from './audio.js';
 
 const WATER_FLOW_PIXELS_PER_SECOND = 165;
 const POOL_FILL_RATE_PER_SECOND = 0.6;
@@ -259,6 +260,7 @@ export function createWaterSystem(config = {}) {
     restored: false,
     restorationProgress: 0,
     sparkles: [],
+    splashes: [],
   };
 }
 
@@ -330,7 +332,12 @@ export function updateWater(water, dt, gameState) {
   const restoredNow =
     graph.reachesPool &&
     poolFed;
+  const wasRestored = water.restored;
   water.restored = restoredNow;
+
+  if (restoredNow && !wasRestored) {
+    sound.playRestorationChime();
+  }
 
   if (restoredNow && water.pool) {
     awardFastRestorationBonus(gameState);
@@ -350,6 +357,8 @@ export function updateWater(water, dt, gameState) {
     );
     water.sparkles.length = 0;
   }
+
+  updateWaterSplashes(water, dt, anyFlowing, restoredNow);
 
   // Express flow progress in [0, 1] along the active path toward the pool
   if (restoredNow) {
@@ -427,6 +436,78 @@ export function renderWater(ctx, water, gameState = null) {
   if (water.sparkles && water.sparkles.length > 0) {
     drawSparkles(ctx, water.sparkles);
   }
+  if (water.splashes && water.splashes.length > 0) {
+    drawSplashes(ctx, water.splashes);
+  }
+}
+
+/**
+ * Spawns and animates droplet splash particles at the spring source and pool.
+ * @param {object} water
+ * @param {number} dt
+ * @param {boolean} flowing
+ * @param {boolean} restored
+ */
+function updateWaterSplashes(water, dt, flowing, restored) {
+  if (!Array.isArray(water.splashes)) {
+    water.splashes = [];
+  }
+
+  if (flowing && water.source && water.splashes.length < 24 && Math.random() < dt * 16) {
+    const sx = water.source.x + water.source.w * 0.52;
+    const sy = water.source.y + water.source.h * 0.86;
+    water.splashes.push({
+      x: sx + (Math.random() - 0.5) * 14,
+      y: sy,
+      vx: (Math.random() - 0.5) * 34,
+      vy: -26 - Math.random() * 24,
+      life: 0.4,
+      maxLife: 0.4,
+      radius: 2 + Math.random() * 1.5,
+    });
+  }
+
+  if (restored && water.pool && water.splashes.length < 28 && Math.random() < dt * 18) {
+    const px = water.pool.x + water.pool.w * (0.25 + Math.random() * 0.5);
+    const py = water.pool.y + water.pool.h * 0.52;
+    water.splashes.push({
+      x: px,
+      y: py,
+      vx: (Math.random() - 0.5) * 44,
+      vy: -32 - Math.random() * 28,
+      life: 0.45,
+      maxLife: 0.45,
+      radius: 2.2 + Math.random() * 1.8,
+    });
+  }
+
+  for (let i = water.splashes.length - 1; i >= 0; i--) {
+    const sp = water.splashes[i];
+    sp.x += sp.vx * dt;
+    sp.y += sp.vy * dt;
+    sp.vy += 120 * dt;
+    sp.life -= dt;
+    if (sp.life <= 0) {
+      water.splashes.splice(i, 1);
+    }
+  }
+}
+
+/**
+ * Draws water splash droplets.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {Array<object>} splashes
+ */
+function drawSplashes(ctx, splashes) {
+  ctx.save();
+  for (const sp of splashes) {
+    ctx.globalAlpha = Math.max(0, (sp.life / sp.maxLife) * 0.85);
+    ctx.fillStyle = '#c8f8ff';
+    ctx.beginPath();
+    ctx.arc(sp.x, sp.y, sp.radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 /**

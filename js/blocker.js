@@ -9,6 +9,7 @@ import { Sprite } from './sprite.js';
 import { rectsOverlap, pointToPolylineDistance } from './collision.js';
 import { CHANNEL_STATES, evaluateChannelGraph } from './channel.js';
 import { applyReclogPenalty, spawnFloatingPopup } from './scoring.js';
+import { sound } from './audio.js';
 
 export const BLOCKER_TYPES = Object.freeze({
   ROCK: 'ROCK',
@@ -780,6 +781,7 @@ export class MovingBlocker extends Blocker {
         this.telegraphTarget = targetChannel;
         this.telegraphPulse += dt * 10;
         this.shakeTimer = Math.max(this.shakeTimer, 0.05);
+        sound.playWarningRumble();
       }
     }
 
@@ -790,6 +792,11 @@ export class MovingBlocker extends Blocker {
       }
       if (ch.isOpen() && touchesChannel(ch)) {
         ch.setStatus(CHANNEL_STATES.BLOCKED);
+        this.spawnBurstParticles(12, true);
+        sound.playRockScrape();
+        if (typeof gameState?.triggerScreenShake === 'function') {
+          gameState.triggerScreenShake(7, 0.25);
+        }
         applyReclogPenalty(gameState, this);
         evaluateChannelGraph(channels);
       }
@@ -822,6 +829,10 @@ export class MovingBlocker extends Blocker {
       if (player.crushInvulnTimer <= 0 && gameState) {
         player.crushInvulnTimer = 0.9;
         gameState.playerCrushes = (gameState.playerCrushes ?? 0) + 1;
+        sound.playRockScrape();
+        if (typeof gameState.triggerScreenShake === 'function') {
+          gameState.triggerScreenShake(8, 0.28);
+        }
         spawnFloatingPopup(
           gameState,
           player.x + player.w * 0.5,

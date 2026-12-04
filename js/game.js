@@ -30,6 +30,7 @@ import {
   renderScorePopups,
 } from './scoring.js';
 import { createTutorialState, updateTutorial } from './tutorial.js';
+import { sound } from './audio.js';
 import { drawMountainScene } from './scene.js';
 import { renderUI, hitTestUIButton } from './ui.js';
 
@@ -91,8 +92,10 @@ export const GameState = {
   elapsedTime: 0,
   showFps: false,
   showHitboxes: false,
+  muted: false,
   fps: 0,
   frameTimeMs: 0,
+  shake: { intensity: 0, duration: 0, timer: 0 },
 
   // Active world entity references
   level: null,
@@ -106,6 +109,7 @@ export const GameState = {
   restorationHoldTimer: 0,
   input: null,
   setState,
+  triggerScreenShake,
 };
 
 /**
@@ -167,6 +171,7 @@ export function loadLevel(levelNumber, options = {}) {
   GameState.paused = false;
   GameState.popups = [];
   GameState.restorationHoldTimer = 0;
+  GameState.shake = { intensity: 0, duration: 0, timer: 0 };
   GameState.tutorial = levelDef.id === 1 ? createTutorialState() : null;
 
   GameState.water = createWaterSystem({
@@ -232,6 +237,15 @@ export function handleGlobalInput(input) {
   }
 
   const mouseClicked = input.wasMouseJustPressed(0);
+  if (mouseClicked || input.wasActionJustPressed('interact') || input.wasKeyJustPressed('Enter')) {
+    sound.unlock();
+  }
+
+  if (input.wasActionJustPressed('toggleMute')) {
+    sound.unlock();
+    toggleMute();
+    return;
+  }
   if (mouseClicked && input.mouse) {
     const clickedBtn = hitTestUIButton(GameState, input.mouse.x, input.mouse.y);
     if (clickedBtn) {
@@ -368,6 +382,29 @@ export function toggleHitboxes(nextVisible) {
 }
 
 /**
+ * Toggles global audio mute state.
+ * @param {boolean} [nextMuted] - Optional explicit mute flag.
+ * @returns {boolean} Resulting mute flag.
+ */
+export function toggleMute(nextMuted) {
+  GameState.muted = sound.setMuted(nextMuted);
+  return GameState.muted;
+}
+
+/**
+ * Triggers a decaying screen-shake effect on world impacts.
+ * @param {number} [intensity=5] - Max pixel offset.
+ * @param {number} [duration=0.2] - Duration in seconds.
+ */
+export function triggerScreenShake(intensity = 5, duration = 0.2) {
+  if (intensity >= GameState.shake.intensity || GameState.shake.timer <= 0) {
+    GameState.shake.intensity = intensity;
+    GameState.shake.duration = Math.max(0.01, duration);
+    GameState.shake.timer = Math.max(0.01, duration);
+  }
+}
+
+/**
  * Updates measured frame-rate diagnostics stored on GameState.
  * @param {number} fps - Smoothed frames per second.
  * @param {number} frameTimeMs - Average frame duration in milliseconds.
@@ -384,13 +421,22 @@ export function setFpsMetrics(fps, frameTimeMs) {
  */
 export function update(dt, input = GameState.input) {
   if (GameState.state === GAME_STATES.PAUSED || GameState.paused) {
+    sound.updateWaterTrickle(0, false);
     return;
   }
 
   GameState.elapsedTime += dt;
 
+  if (GameState.shake.timer > 0) {
+    GameState.shake.timer = Math.max(0, GameState.shake.timer - dt);
+    if (GameState.shake.timer === 0) {
+      GameState.shake.intensity = 0;
+    }
+  }
+
   // Entity simulation runs exclusively during PLAYING
   if (GameState.state !== GAME_STATES.PLAYING) {
+    sound.updateWaterTrickle(0, false);
     return;
   }
 
@@ -409,6 +455,7 @@ export function update(dt, input = GameState.input) {
     updateBlocker(blocker, dt, GameState);
   }
   updateWater(GameState.water, dt, GameState);
+  sound.updateWaterTrickle(GameState.water?.progress ?? 0, true);
   updateTutorial(GameState);
   updateScorePopups(GameState, dt);
 
@@ -417,15 +464,18 @@ export function update(dt, input = GameState.input) {
     GameState.restorationHoldTimer += dt;
     if (GameState.restorationHoldTimer >= 1.1) {
       const hasNextLevel = GameState.currentLevel < LEVELS.length;
+      sound.playWinJingle();
       setState(hasNextLevel ? GAME_STATES.LEVEL_COMPLETE : GAME_STATES.WIN);
     }
   } else {
     GameState.restorationHoldTimer = 0;
     if (GameState.playerCrushes >= GameState.maxPlayerCrushes) {
       GameState.loseReason = 'Crushed too many times by shifting boulders and ice!';
+      sound.playLoseJingle();
       setState(GAME_STATES.LOSE);
     } else if ((GameState.level?.timeLimit ?? 0) > 0 && GameState.timer <= 0) {
       GameState.loseReason = 'Time ran out before the mountain spring was restored.';
+      sound.playLoseJingle();
       setState(GAME_STATES.LOSE);
     }
   }
@@ -438,6 +488,15 @@ export function update(dt, input = GameState.input) {
  */
 export function render(ctx) {
   ctx.clearRect(0, 0, GameState.width, GameState.height);
+
+  ctx.save();
+  if (GameState.shake.timer > 0 && GameState.shake.duration > 0) {
+    const mag =
+      GameState.shake.intensity * (GameState.shake.timer / GameState.shake.duration);
+    const ox = (Math.random() * 2 - 1) * mag;
+    const oy = (Math.random() * 2 - 1) * mag;
+    ctx.translate(ox, oy);
+  }
 
   drawMountainScene(ctx, GameState);
 
@@ -455,6 +514,8 @@ export function render(ctx) {
   if (GameState.showHitboxes) {
     renderDebugHitboxes(ctx, GameState);
   }
+
+  ctx.restore();
 
   renderUI(ctx, GameState);
 }
