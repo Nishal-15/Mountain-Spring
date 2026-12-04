@@ -16,7 +16,13 @@ import {
   updateBlocker,
   renderBlocker,
 } from './blocker.js';
-import { createWaterSystem, updateWater, renderWater } from './water.js';
+import {
+  createWaterSystem,
+  updateWater,
+  renderWater,
+  isSpringRestored as checkSpringRestored,
+} from './water.js';
+import { renderDebugHitboxes } from './collision.js';
 import { drawMountainScene } from './scene.js';
 import { renderUI } from './ui.js';
 
@@ -72,6 +78,7 @@ export const GameState = {
   // Timing & debug diagnostics
   elapsedTime: 0,
   showFps: false,
+  showHitboxes: false,
   fps: 0,
   frameTimeMs: 0,
 
@@ -80,10 +87,20 @@ export const GameState = {
   player: null,
   channels: [],
   blockers: [],
+  walls: [],
   water: null,
   input: null,
   setState,
 };
+
+/**
+ * Returns true when water has reached the pool through an unbroken OPEN path.
+ * @param {object} [state=GameState] - Central GameState object.
+ * @returns {boolean}
+ */
+export function isSpringRestored(state = GameState) {
+  return checkSpringRestored(state);
+}
 
 /**
  * Transitions GameState to a validated target state and syncs pause status.
@@ -120,6 +137,7 @@ function populateWorldSprites() {
 
   GameState.channels = createChannelNetwork(levelDef?.channels ?? []);
   GameState.blockers = (levelDef?.blockers ?? []).map((cfg) => createBlocker(cfg));
+  GameState.walls = (levelDef?.walls ?? []).map((w) => ({ ...w }));
   GameState.player = createPlayer(levelDef?.playerStart ?? { x: 205, y: 344, w: 40, h: 48 });
   GameState.totalBlockages = GameState.channels.filter((ch) => ch.isBlocked()).length;
 }
@@ -139,9 +157,11 @@ export function initGame(input) {
   GameState.springFlowStatus = SPRING_FLOW_STATUS.BLOCKED;
   GameState.elapsedTime = 0;
   GameState.showFps = false;
+  GameState.showHitboxes = false;
   GameState.fps = 0;
   GameState.frameTimeMs = 0;
   GameState.level = getLevelDefinition(0);
+  GameState.timer = GameState.level?.timeLimit ?? 0;
   populateWorldSprites();
   if (input !== undefined) {
     GameState.input = input;
@@ -210,6 +230,10 @@ export function handleGlobalInput(input) {
   if (input.wasActionJustPressed('toggleFps')) {
     toggleFps();
   }
+
+  if (input.wasActionJustPressed('toggleHitboxes')) {
+    toggleHitboxes();
+  }
 }
 
 /**
@@ -248,6 +272,17 @@ export function toggleFps(nextVisible) {
 }
 
 /**
+ * Toggles visibility of the debug AABB hitbox overlay.
+ * @param {boolean} [nextVisible] - Optional explicit visibility flag.
+ * @returns {boolean} Resulting hitbox debug visibility state.
+ */
+export function toggleHitboxes(nextVisible) {
+  GameState.showHitboxes =
+    typeof nextVisible === 'boolean' ? nextVisible : !GameState.showHitboxes;
+  return GameState.showHitboxes;
+}
+
+/**
  * Updates measured frame-rate diagnostics stored on GameState.
  * @param {number} fps - Smoothed frames per second.
  * @param {number} frameTimeMs - Average frame duration in milliseconds.
@@ -272,6 +307,11 @@ export function update(dt, input = GameState.input) {
   // Entity simulation runs exclusively during PLAYING
   if (GameState.state !== GAME_STATES.PLAYING) {
     return;
+  }
+
+  // Level 2+ countdown timer (Level 1 has timeLimit === 0 -> no countdown)
+  if ((GameState.level?.timeLimit ?? 0) > 0 && GameState.timer > 0) {
+    GameState.timer = Math.max(0, GameState.timer - dt);
   }
 
   updatePlayer(GameState.player, dt, GameState, input);
@@ -303,6 +343,10 @@ export function render(ctx) {
     renderBlocker(ctx, blocker, GameState);
   }
   renderPlayer(ctx, GameState.player, GameState);
+
+  if (GameState.showHitboxes) {
+    renderDebugHitboxes(ctx, GameState);
+  }
 
   renderUI(ctx, GameState);
 }
