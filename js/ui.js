@@ -232,7 +232,7 @@ function renderPauseOverlay(ctx, GameState) {
 }
 
 /**
- * Draws the toggleable debug FPS counter in the top-left corner.
+ * Draws the toggleable debug FPS counter and input diagnostics in the top-left corner.
  * @param {CanvasRenderingContext2D} ctx - Canvas 2D rendering context.
  * @param {object} GameState - Central GameState object.
  */
@@ -240,10 +240,11 @@ function renderFpsCounter(ctx, GameState) {
   const fps = Math.max(0, Math.round(GameState.fps));
   const ms = GameState.frameTimeMs > 0 ? GameState.frameTimeMs.toFixed(1) : '0.0';
   const fpsColor = fps >= 50 ? '#7ef0a6' : fps >= 30 ? '#ffd166' : '#ff7b7b';
+  const mouse = GameState.input?.mouse;
 
   const x = 14;
   const y = 14;
-  const w = GameState.paused ? 196 : 138;
+  const w = mouse ? (GameState.paused ? 314 : 254) : (GameState.paused ? 196 : 138);
   const h = 34;
 
   ctx.save();
@@ -265,16 +266,23 @@ function renderFpsCounter(ctx, GameState) {
   ctx.fillStyle = '#cde6df';
   ctx.fillText(`${ms}ms`, x + 74, y + h / 2);
 
+  let nextX = x + 132;
+  if (mouse) {
+    ctx.fillStyle = mouse.leftDown ? '#7ef0a6' : '#9fe2e8';
+    ctx.fillText(`(${mouse.x},${mouse.y})`, nextX, y + h / 2);
+    nextX += 116;
+  }
+
   if (GameState.paused) {
     ctx.fillStyle = '#ffd166';
-    ctx.fillText('PAUSED', x + 132, y + h / 2);
+    ctx.fillText('PAUSED', nextX, y + h / 2);
   }
 
   ctx.restore();
 }
 
 /**
- * Draws a subtle bottom-right key hint for Pause and Debug FPS toggles.
+ * Draws a subtle bottom-right key hint for core controls and debug toggles.
  * @param {CanvasRenderingContext2D} ctx - Canvas 2D rendering context.
  * @param {object} GameState - Central GameState object.
  */
@@ -285,7 +293,7 @@ function renderControlHint(ctx, GameState) {
   ctx.font = '500 12px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = 'rgba(232, 245, 239, 0.72)';
   ctx.fillText(
-    `State: ${GameState.state}   |   P: Pause   |   F: Toggle FPS`,
+    `State: ${GameState.state}  |  WASD/Arrows: Move  |  E/Space: Interact  |  R: Restart  |  P: Pause  |  F: FPS`,
     GameState.width - 16,
     GameState.height - 12
   );

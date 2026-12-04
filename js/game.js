@@ -5,9 +5,14 @@
  */
 
 import { getLevelDefinition } from './levels.js';
-import { updatePlayer, renderPlayer } from './player.js';
-import { updateChannel, renderChannel } from './channel.js';
-import { updateBlocker, renderBlocker } from './blocker.js';
+import { createPlayer, updatePlayer, renderPlayer } from './player.js';
+import { createChannel, updateChannel, renderChannel } from './channel.js';
+import {
+  BLOCKER_TYPES,
+  createBlocker,
+  updateBlocker,
+  renderBlocker,
+} from './blocker.js';
 import { createWaterSystem, updateWater, renderWater } from './water.js';
 import { renderUI } from './ui.js';
 
@@ -72,6 +77,7 @@ export const GameState = {
   channels: [],
   blockers: [],
   water: null,
+  input: null,
   setState,
 };
 
@@ -97,9 +103,41 @@ export function setState(nextState) {
 }
 
 /**
- * Initializes (or resets) the central GameState object.
+ * Instantiates procedural sprites for the current level / Phase 5 showcase.
  */
-export function initGame() {
+function populateWorldSprites() {
+  GameState.water = createWaterSystem({
+    source: { x: 82, y: 320, w: 96, h: 74 },
+    pool: { x: 720, y: 382, w: 148, h: 88, fillRatio: 0.35 },
+  });
+
+  GameState.channels = [
+    createChannel({
+      id: 'channel-main',
+      x: 174,
+      y: 406,
+      w: 552,
+      h: 26,
+      blocked: true,
+      filled: false,
+    }),
+  ];
+
+  GameState.blockers = [
+    createBlocker({ id: 'rock-1', type: BLOCKER_TYPES.ROCK, x: 290, y: 394, w: 54, h: 46 }),
+    createBlocker({ id: 'log-1', type: BLOCKER_TYPES.LOG, x: 414, y: 398, w: 78, h: 38 }),
+    createBlocker({ id: 'ice-1', type: BLOCKER_TYPES.ICE, x: 560, y: 392, w: 54, h: 48 }),
+  ];
+
+  GameState.player = createPlayer({ x: 214, y: 350, w: 40, h: 48 });
+  GameState.totalBlockages = GameState.blockers.length;
+}
+
+/**
+ * Initializes (or resets) the central GameState object.
+ * @param {object|null} [input] - Optional input manager instance to bind.
+ */
+export function initGame(input) {
   GameState.previousState = null;
   GameState.state = GAME_STATES.MENU;
   GameState.paused = false;
@@ -107,17 +145,69 @@ export function initGame() {
   GameState.timer = 0;
   GameState.currentLevel = 1;
   GameState.blockagesCleared = 0;
-  GameState.totalBlockages = 0;
   GameState.springFlowStatus = SPRING_FLOW_STATUS.BLOCKED;
   GameState.elapsedTime = 0;
   GameState.showFps = false;
   GameState.fps = 0;
   GameState.frameTimeMs = 0;
   GameState.level = getLevelDefinition(0);
-  GameState.player = null;
-  GameState.channels = [];
-  GameState.blockers = [];
-  GameState.water = createWaterSystem();
+  populateWorldSprites();
+  if (input !== undefined) {
+    GameState.input = input;
+  }
+}
+
+/**
+ * Restarts the active level (or resets metrics while in MENU/TUTORIAL)
+ * without discarding debug preferences or bound input manager.
+ */
+export function restartGame() {
+  if (GameState.state === GAME_STATES.WIN) {
+    GameState.currentLevel = 1;
+  }
+
+  const levelDef = getLevelDefinition(GameState.currentLevel - 1);
+  GameState.level = levelDef;
+  GameState.score = 0;
+  GameState.timer = levelDef ? levelDef.timeLimit : 0;
+  GameState.blockagesCleared = 0;
+  GameState.springFlowStatus = SPRING_FLOW_STATUS.BLOCKED;
+  GameState.elapsedTime = 0;
+  GameState.paused = false;
+  populateWorldSprites();
+
+  if (
+    GameState.state === GAME_STATES.PLAYING ||
+    GameState.state === GAME_STATES.PAUSED ||
+    GameState.state === GAME_STATES.LEVEL_COMPLETE ||
+    GameState.state === GAME_STATES.WIN ||
+    GameState.state === GAME_STATES.LOSE
+  ) {
+    setState(GAME_STATES.PLAYING);
+  }
+}
+
+/**
+ * Processes global single-frame keyboard actions (Pause, Restart, Debug FPS).
+ * Runs even when paused so players can unpause or restart cleanly.
+ * @param {object|null} input - Keyboard and mouse input manager.
+ */
+export function handleGlobalInput(input) {
+  if (!input) {
+    return;
+  }
+
+  if (input.wasActionJustPressed('pause')) {
+    togglePause();
+  }
+
+  if (input.wasActionJustPressed('restart')) {
+    restartGame();
+  }
+
+  if (input.wasActionJustPressed('toggleFps')) {
+    toggleFps();
+  }
 }
 
 /**
@@ -168,8 +258,9 @@ export function setFpsMetrics(fps, frameTimeMs) {
 /**
  * Advances active simulation state by dt seconds when not paused.
  * @param {number} dt - Frame delta time in seconds.
+ * @param {object|null} [input=GameState.input] - Keyboard and mouse input manager.
  */
-export function update(dt) {
+export function update(dt, input = GameState.input) {
   if (GameState.state === GAME_STATES.PAUSED || GameState.paused) {
     return;
   }
@@ -181,7 +272,7 @@ export function update(dt) {
     return;
   }
 
-  updatePlayer(GameState.player, dt, GameState);
+  updatePlayer(GameState.player, dt, GameState, input);
   for (const channel of GameState.channels) {
     updateChannel(channel, dt, GameState);
   }
@@ -201,15 +292,15 @@ export function render(ctx) {
 
   drawMountainBackground(ctx, GameState);
 
-  // Modular entity rendering hooks for upcoming phases
+  // Render procedural world sprites in depth order
   for (const channel of GameState.channels) {
-    renderChannel(ctx, channel);
+    renderChannel(ctx, channel, GameState);
   }
-  renderWater(ctx, GameState.water);
+  renderWater(ctx, GameState.water, GameState);
   for (const blocker of GameState.blockers) {
-    renderBlocker(ctx, blocker);
+    renderBlocker(ctx, blocker, GameState);
   }
-  renderPlayer(ctx, GameState.player);
+  renderPlayer(ctx, GameState.player, GameState);
 
   renderUI(ctx, GameState);
 }

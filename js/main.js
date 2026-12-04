@@ -1,18 +1,18 @@
 /**
  * main.js
  * Entry point for Mountain Spring (G0491).
- * Manages the requestAnimationFrame loop, delta-time clamping, separate
- * update(dt) and render() steps, pause/debug key bindings, and FPS sampling.
+ * Manages the requestAnimationFrame loop, delta-time clamping, input frame
+ * lifecycle, separate update(dt) and render() steps, and FPS sampling.
  */
 
 import {
   initGame,
+  handleGlobalInput,
   update,
   render as renderScene,
-  togglePause,
-  toggleFps,
   setFpsMetrics,
 } from './game.js';
+import { createInputManager } from './input.js';
 
 const MAX_DELTA_SECONDS = 0.05;
 const FPS_SAMPLE_WINDOW_SECONDS = 0.25;
@@ -49,24 +49,7 @@ function createFpsTracker() {
 }
 
 /**
- * Registers keyboard shortcuts for pausing (P) and toggling debug FPS (F / `).
- */
-function bindLoopControls() {
-  window.addEventListener('keydown', (event) => {
-    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) {
-      return;
-    }
-
-    if (event.code === 'KeyP') {
-      togglePause();
-    } else if (event.code === 'KeyF' || event.code === 'Backquote') {
-      toggleFps();
-    }
-  });
-}
-
-/**
- * Bootstraps the canvas and starts the main requestAnimationFrame loop.
+ * Bootstraps the canvas, binds the input manager, and starts the rAF loop.
  */
 function bootstrap() {
   const canvas = document.getElementById('game-canvas');
@@ -79,8 +62,8 @@ function bootstrap() {
     throw new Error('2D rendering context is unavailable.');
   }
 
-  initGame();
-  bindLoopControls();
+  const input = createInputManager(canvas);
+  initGame(input);
 
   const fpsTracker = createFpsTracker();
   let lastTimestamp = performance.now();
@@ -93,7 +76,7 @@ function bootstrap() {
   }
 
   /**
-   * Main animation frame callback separating delta calculation, update(dt), and render().
+   * Main animation frame callback separating input polling, update(dt), and render().
    * @param {number} timestamp - High-resolution timestamp provided by requestAnimationFrame.
    */
   function loop(timestamp) {
@@ -103,8 +86,12 @@ function bootstrap() {
     const dt = Math.min(rawDelta, MAX_DELTA_SECONDS);
 
     fpsTracker.sample(rawDelta);
-    update(dt);
+
+    input.beginFrame();
+    handleGlobalInput(input);
+    update(dt, input);
     render();
+    input.endFrame();
 
     window.requestAnimationFrame(loop);
   }
