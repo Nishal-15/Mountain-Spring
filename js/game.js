@@ -15,77 +15,203 @@ export const CANVAS_WIDTH = 960;
 export const CANVAS_HEIGHT = 540;
 
 /**
- * Central game-state object shared cleanly across modules.
+ * Canonical game states for Mountain Spring's finite state machine.
  */
-export const gameState = {
+export const GAME_STATES = Object.freeze({
+  MENU: 'MENU',
+  TUTORIAL: 'TUTORIAL',
+  PLAYING: 'PLAYING',
+  PAUSED: 'PAUSED',
+  LEVEL_COMPLETE: 'LEVEL_COMPLETE',
+  WIN: 'WIN',
+  LOSE: 'LOSE',
+});
+
+/**
+ * Valid spring water flow statuses tracked in GameState.
+ */
+export const SPRING_FLOW_STATUS = Object.freeze({
+  BLOCKED: 'blocked',
+  FLOWING: 'flowing',
+  RESTORED: 'restored',
+});
+
+const VALID_GAME_STATES = new Set(Object.values(GAME_STATES));
+
+/**
+ * Central GameState object holding progression, metrics, entities, and FSM state.
+ */
+export const GameState = {
   width: CANVAS_WIDTH,
   height: CANVAS_HEIGHT,
-  phase: 'title', // 'title' | 'playing' | 'won' | 'lost'
-  currentLevelIndex: 0,
+
+  // State machine
+  STATES: GAME_STATES,
+  FLOW_STATUS: SPRING_FLOW_STATUS,
+  state: GAME_STATES.MENU,
+  previousState: null,
+  paused: false,
+
+  // Core game metrics stored in one central object
   score: 0,
   timer: 0,
+  currentLevel: 1,
+  blockagesCleared: 0,
+  totalBlockages: 0,
+  springFlowStatus: SPRING_FLOW_STATUS.BLOCKED,
+
+  // Timing & debug diagnostics
   elapsedTime: 0,
+  showFps: false,
+  fps: 0,
+  frameTimeMs: 0,
+
+  // Active world entity references
   level: null,
   player: null,
   channels: [],
   blockers: [],
   water: null,
+  setState,
 };
 
 /**
- * Initializes the central game state for Phase 1.
+ * Transitions GameState to a validated target state and syncs pause status.
+ * @param {string} nextState - One of GAME_STATES values.
+ * @returns {string} Active state after transition.
  */
-export function initGame() {
-  gameState.phase = 'title';
-  gameState.currentLevelIndex = 0;
-  gameState.score = 0;
-  gameState.timer = 0;
-  gameState.elapsedTime = 0;
-  gameState.level = getLevelDefinition(0);
-  gameState.player = null;
-  gameState.channels = [];
-  gameState.blockers = [];
-  gameState.water = createWaterSystem();
+export function setState(nextState) {
+  if (!VALID_GAME_STATES.has(nextState)) {
+    throw new Error(`Invalid GameState transition target: "${String(nextState)}"`);
+  }
+
+  if (GameState.state === nextState) {
+    return GameState.state;
+  }
+
+  GameState.previousState = GameState.state;
+  GameState.state = nextState;
+  GameState.paused = nextState === GAME_STATES.PAUSED;
+
+  return GameState.state;
 }
 
 /**
- * Advances active simulation state by dt seconds.
+ * Initializes (or resets) the central GameState object.
+ */
+export function initGame() {
+  GameState.previousState = null;
+  GameState.state = GAME_STATES.MENU;
+  GameState.paused = false;
+  GameState.score = 0;
+  GameState.timer = 0;
+  GameState.currentLevel = 1;
+  GameState.blockagesCleared = 0;
+  GameState.totalBlockages = 0;
+  GameState.springFlowStatus = SPRING_FLOW_STATUS.BLOCKED;
+  GameState.elapsedTime = 0;
+  GameState.showFps = false;
+  GameState.fps = 0;
+  GameState.frameTimeMs = 0;
+  GameState.level = getLevelDefinition(0);
+  GameState.player = null;
+  GameState.channels = [];
+  GameState.blockers = [];
+  GameState.water = createWaterSystem();
+}
+
+/**
+ * Toggles between PAUSED and the previous active state (or PLAYING).
+ * @param {boolean} [nextPaused] - Optional explicit pause override.
+ * @returns {boolean} Resulting pause flag.
+ */
+export function togglePause(nextPaused) {
+  const shouldPause =
+    typeof nextPaused === 'boolean'
+      ? nextPaused
+      : GameState.state !== GAME_STATES.PAUSED;
+
+  if (shouldPause) {
+    setState(GAME_STATES.PAUSED);
+  } else {
+    const resumeTarget =
+      GameState.previousState && GameState.previousState !== GAME_STATES.PAUSED
+        ? GameState.previousState
+        : GAME_STATES.PLAYING;
+    setState(resumeTarget);
+  }
+
+  return GameState.paused;
+}
+
+/**
+ * Toggles visibility of the debug FPS overlay.
+ * @param {boolean} [nextVisible] - Optional explicit visibility flag.
+ * @returns {boolean} Resulting FPS visibility state.
+ */
+export function toggleFps(nextVisible) {
+  GameState.showFps =
+    typeof nextVisible === 'boolean' ? nextVisible : !GameState.showFps;
+  return GameState.showFps;
+}
+
+/**
+ * Updates measured frame-rate diagnostics stored on GameState.
+ * @param {number} fps - Smoothed frames per second.
+ * @param {number} frameTimeMs - Average frame duration in milliseconds.
+ */
+export function setFpsMetrics(fps, frameTimeMs) {
+  GameState.fps = fps;
+  GameState.frameTimeMs = frameTimeMs;
+}
+
+/**
+ * Advances active simulation state by dt seconds when not paused.
  * @param {number} dt - Frame delta time in seconds.
  */
-export function updateGame(dt) {
-  gameState.elapsedTime += dt;
+export function update(dt) {
+  if (GameState.state === GAME_STATES.PAUSED || GameState.paused) {
+    return;
+  }
 
-  // Placeholder module hooks ready for upcoming phases
-  updatePlayer(gameState.player, dt, gameState);
-  for (const channel of gameState.channels) {
-    updateChannel(channel, dt, gameState);
+  GameState.elapsedTime += dt;
+
+  // Entity simulation runs exclusively during PLAYING
+  if (GameState.state !== GAME_STATES.PLAYING) {
+    return;
   }
-  for (const blocker of gameState.blockers) {
-    updateBlocker(blocker, dt, gameState);
+
+  updatePlayer(GameState.player, dt, GameState);
+  for (const channel of GameState.channels) {
+    updateChannel(channel, dt, GameState);
   }
-  updateWater(gameState.water, dt, gameState);
+  for (const blocker of GameState.blockers) {
+    updateBlocker(blocker, dt, GameState);
+  }
+  updateWater(GameState.water, dt, GameState);
 }
 
 /**
  * Renders the full 960x540 frame: mountain backdrop, world entities, and UI.
+ * Runs independently of update(dt) so paused overlays and debug HUD stay live.
  * @param {CanvasRenderingContext2D} ctx - Canvas 2D rendering context.
  */
-export function renderGame(ctx) {
-  ctx.clearRect(0, 0, gameState.width, gameState.height);
+export function render(ctx) {
+  ctx.clearRect(0, 0, GameState.width, GameState.height);
 
-  drawMountainBackground(ctx, gameState);
+  drawMountainBackground(ctx, GameState);
 
-  // Placeholder world rendering hooks for upcoming phases
-  for (const channel of gameState.channels) {
+  // Modular entity rendering hooks for upcoming phases
+  for (const channel of GameState.channels) {
     renderChannel(ctx, channel);
   }
-  renderWater(ctx, gameState.water);
-  for (const blocker of gameState.blockers) {
+  renderWater(ctx, GameState.water);
+  for (const blocker of GameState.blockers) {
     renderBlocker(ctx, blocker);
   }
-  renderPlayer(ctx, gameState.player);
+  renderPlayer(ctx, GameState.player);
 
-  renderUI(ctx, gameState);
+  renderUI(ctx, GameState);
 }
 
 /**
