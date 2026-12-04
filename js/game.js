@@ -247,8 +247,19 @@ export function handleGlobalInput(input) {
     mouseClicked;
 
   if (GameState.state === GAME_STATES.MENU && confirmPressed) {
-    setState(GAME_STATES.PLAYING);
+    executeUIButtonAction('startGame');
     return;
+  }
+
+  if (GameState.state === GAME_STATES.TUTORIAL) {
+    if (confirmPressed) {
+      executeUIButtonAction('startGame');
+      return;
+    }
+    if (input.wasKeyJustPressed('Escape')) {
+      executeUIButtonAction('menu');
+      return;
+    }
   }
 
   if (GameState.state === GAME_STATES.LEVEL_COMPLETE && confirmPressed) {
@@ -286,7 +297,12 @@ export function handleGlobalInput(input) {
  * @param {string} actionId
  */
 function executeUIButtonAction(actionId) {
-  if (actionId === 'restart') {
+  if (actionId === 'startGame') {
+    loadLevel(1);
+    setState(GAME_STATES.PLAYING);
+  } else if (actionId === 'instructions') {
+    setState(GAME_STATES.TUTORIAL);
+  } else if (actionId === 'restart') {
     restartGame();
   } else if (actionId === 'nextLevel') {
     const nextLevel = GameState.currentLevel + 1;

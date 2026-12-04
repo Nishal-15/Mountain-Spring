@@ -52,7 +52,51 @@ export function getUIButtons(GameState) {
   const { STATES, state, width, height } = GameState;
   const buttons = [];
 
-  if (state === STATES.PLAYING) {
+  if (state === STATES.MENU) {
+    const btnY = height * 0.44 + 78;
+    buttons.push(
+      {
+        id: 'startGame',
+        label: 'Start Game',
+        x: width * 0.5 - 164,
+        y: btnY,
+        w: 152,
+        h: 40,
+        primary: true,
+      },
+      {
+        id: 'instructions',
+        label: 'Instructions',
+        x: width * 0.5 + 12,
+        y: btnY,
+        w: 152,
+        h: 40,
+        primary: false,
+      }
+    );
+  } else if (state === STATES.TUTORIAL) {
+    const btnY = height * 0.5 + 104;
+    buttons.push(
+      {
+        id: 'menu',
+        label: 'Back to Menu',
+        x: width * 0.5 - 164,
+        y: btnY,
+        w: 152,
+        h: 38,
+        primary: false,
+      },
+      {
+        id: 'startGame',
+        label: 'Start Level 1 →',
+        x: width * 0.5 + 12,
+        y: btnY,
+        w: 152,
+        h: 38,
+        primary: true,
+      }
+    );
+  } else if (state === STATES.PLAYING || state === STATES.PAUSED) {
     buttons.push({
       id: 'restart',
       label: 'Restart',
@@ -159,7 +203,7 @@ export function hitTestUIButton(GameState, mx, my) {
 export function renderUI(ctx, GameState) {
   const { STATES, state } = GameState;
 
-  if (state !== STATES.MENU) {
+  if (state !== STATES.MENU && state !== STATES.TUTORIAL) {
     renderHUD(ctx, GameState);
   }
 
@@ -172,13 +216,7 @@ export function renderUI(ctx, GameState) {
       renderMenuCard(ctx, GameState);
       break;
     case STATES.TUTORIAL:
-      renderStateBanner(
-        ctx,
-        GameState,
-        'TUTORIAL',
-        'Clear blocked mountain channels so water reaches the pool.',
-        '#9fe2e8'
-      );
+      renderInstructionsScreen(ctx, GameState);
       break;
     case STATES.PAUSED:
       renderPauseOverlay(ctx, GameState);
@@ -343,8 +381,11 @@ function renderHUD(ctx, GameState) {
     ctx.fillText('Training (No Limit)', timerX + 14, hudY + 29);
   }
 
-  // 6. Clickable Restart button in HUD during PLAYING
-  if (GameState.state === GameState.STATES.PLAYING) {
+  // 6. Clickable Restart button in HUD during PLAYING / PAUSED
+  if (
+    GameState.state === GameState.STATES.PLAYING ||
+    GameState.state === GameState.STATES.PAUSED
+  ) {
     const restartBtn = getUIButtons(GameState).find((b) => b.id === 'restart');
     if (restartBtn) {
       drawCanvasButton(ctx, GameState, restartBtn);
@@ -399,14 +440,14 @@ function renderMenuCard(ctx, GameState) {
   const centerX = GameState.width / 2;
   const centerY = GameState.height * 0.44;
   const cardWidth = 460;
-  const cardHeight = 148;
+  const cardHeight = 208;
   const cardX = centerX - cardWidth / 2;
-  const cardY = centerY - cardHeight / 2;
+  const cardY = centerY - cardHeight / 2 + 16;
 
   ctx.save();
 
   traceRoundedRect(ctx, cardX, cardY, cardWidth, cardHeight, 16);
-  ctx.fillStyle = 'rgba(15, 31, 30, 0.72)';
+  ctx.fillStyle = 'rgba(15, 31, 30, 0.78)';
   ctx.fill();
 
   ctx.lineWidth = 2;
@@ -415,8 +456,8 @@ function renderMenuCard(ctx, GameState) {
 
   const ruleWidth = 220;
   ctx.beginPath();
-  ctx.moveTo(centerX - ruleWidth / 2, centerY + 6);
-  ctx.lineTo(centerX + ruleWidth / 2, centerY + 6);
+  ctx.moveTo(centerX - ruleWidth / 2, centerY + 4);
+  ctx.lineTo(centerX + ruleWidth / 2, centerY + 4);
   ctx.lineWidth = 2;
   ctx.strokeStyle = 'rgba(116, 214, 222, 0.65)';
   ctx.stroke();
@@ -430,18 +471,88 @@ function renderMenuCard(ctx, GameState) {
 
   ctx.font = '700 42px Georgia, "Times New Roman", serif';
   ctx.fillStyle = '#f2faf6';
-  ctx.fillText('MOUNTAIN SPRING', centerX, centerY - 22);
+  ctx.fillText('MOUNTAIN SPRING', centerX, centerY - 26);
 
   ctx.shadowBlur = 0;
   ctx.shadowOffsetY = 0;
 
   ctx.font = '600 15px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = '#9fe2e8';
-  ctx.fillText('G0491  •  2D NATURE PUZZLE', centerX, centerY + 26);
+  ctx.fillText('G0491  •  2D NATURE PUZZLE', centerX, centerY + 24);
 
-  ctx.font = '500 13px "Segoe UI", system-ui, sans-serif';
-  ctx.fillStyle = 'rgba(227, 241, 234, 0.85)';
-  ctx.fillText('Press ENTER, SPACE, or Click to Play', centerX, centerY + 50);
+  ctx.font = '500 12px "Segoe UI", system-ui, sans-serif';
+  ctx.fillStyle = 'rgba(227, 241, 234, 0.8)';
+  ctx.fillText('Restore the mountain spring from source to pool', centerX, centerY + 48);
+
+  for (const btn of getUIButtons(GameState)) {
+    drawCanvasButton(ctx, GameState, btn);
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Draws the Instructions screen (TUTORIAL state) with controls and obstacle guide.
+ * @param {CanvasRenderingContext2D} ctx - Canvas 2D rendering context.
+ * @param {object} GameState - Central GameState object.
+ */
+function renderInstructionsScreen(ctx, GameState) {
+  const centerX = GameState.width / 2;
+  const centerY = GameState.height * 0.5;
+  const cardWidth = 560;
+  const cardHeight = 304;
+  const cardTop = centerY - cardHeight / 2;
+
+  ctx.save();
+
+  ctx.fillStyle = 'rgba(11, 24, 23, 0.45)';
+  ctx.fillRect(0, 0, GameState.width, GameState.height);
+
+  traceRoundedRect(
+    ctx,
+    centerX - cardWidth / 2,
+    cardTop,
+    cardWidth,
+    cardHeight,
+    16
+  );
+  ctx.fillStyle = 'rgba(14, 29, 28, 0.92)';
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#9fe2e8';
+  ctx.stroke();
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '700 26px Georgia, "Times New Roman", serif';
+  ctx.fillStyle = '#9fe2e8';
+  ctx.fillText('HOW TO PLAY', centerX, cardTop + 34);
+
+  const lines = [
+    { heading: 'Objective', body: 'Clear blocked channels so water flows from the source to the pool.' },
+    { heading: 'Controls', body: 'WASD / Arrows: Move  •  E / Space: Clear  •  R: Restart  •  P: Pause' },
+    { heading: 'Obstacles', body: 'Rock (Push)  •  Log (Lift)  •  Mud (Dig)  •  Ice (Chip 3 hits)' },
+    { heading: 'Level 2', body: 'Watch for warning telegraphs — moving blockers can re-clog open paths!' },
+  ];
+
+  const leftX = centerX - 240;
+  let lineY = cardTop + 82;
+  ctx.textAlign = 'left';
+
+  for (const item of lines) {
+    ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = '#ffd166';
+    ctx.fillText(item.heading, leftX, lineY);
+
+    ctx.font = '500 13px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = '#e3f1ea';
+    ctx.fillText(item.body, leftX, lineY + 18);
+    lineY += 44;
+  }
+
+  for (const btn of getUIButtons(GameState)) {
+    drawCanvasButton(ctx, GameState, btn);
+  }
 
   ctx.restore();
 }
