@@ -12,6 +12,7 @@
  */
 export function drawMountainScene(ctx, state) {
   const { width, height, elapsedTime } = state;
+  const bloomProgress = state?.water?.restorationProgress ?? 0;
 
   drawSkyAndSun(ctx, width, height);
   drawDriftingClouds(ctx, width, elapsedTime);
@@ -25,6 +26,9 @@ export function drawMountainScene(ctx, state) {
   drawGrassAndSnowPatches(ctx);
   drawDryStreamBed(ctx);
   drawSwayingPlants(ctx, elapsedTime);
+  if (bloomProgress > 0) {
+    drawRestorationBlooms(ctx, elapsedTime, bloomProgress);
+  }
 }
 
 /**
@@ -507,6 +511,72 @@ function drawSwayingPlants(ctx, elapsedTime) {
         ctx.arc(tipX, tipY, 2.6, 0, Math.PI * 2);
         ctx.fill();
       }
+    }
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Draws fresh grass blades and colorful alpine wildflowers blooming around
+ * the stream and pool once the spring is restored.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {number} elapsedTime
+ * @param {number} bloomProgress - Normalized 0..1 bloom growth.
+ */
+function drawRestorationBlooms(ctx, elapsedTime, bloomProgress) {
+  const ease = 1 - Math.pow(1 - Math.min(1, Math.max(0, bloomProgress)), 2);
+  const blooms = [
+    { x: 205, y: 404, petal: '#ffd166', center: '#f48c06', phase: 0.2 },
+    { x: 266, y: 430, petal: '#72efdd', center: '#ffffff', phase: 0.9 },
+    { x: 325, y: 382, petal: '#ff8fab', center: '#ffe5ec', phase: 1.5 },
+    { x: 342, y: 448, petal: '#ffd166', center: '#f48c06', phase: 2.1 },
+    { x: 446, y: 342, petal: '#90e0ef', center: '#ffffff', phase: 0.6 },
+    { x: 468, y: 478, petal: '#ff8fab', center: '#ffe5ec', phase: 1.8 },
+    { x: 582, y: 386, petal: '#ffd166', center: '#f48c06', phase: 1.1 },
+    { x: 644, y: 446, petal: '#72efdd', center: '#ffffff', phase: 2.5 },
+    { x: 706, y: 396, petal: '#ff8fab', center: '#ffe5ec', phase: 0.4 },
+    { x: 742, y: 472, petal: '#ffd166', center: '#f48c06', phase: 1.9 },
+    { x: 856, y: 468, petal: '#90e0ef', center: '#ffffff', phase: 2.8 },
+  ];
+
+  ctx.save();
+  ctx.lineCap = 'round';
+
+  for (const b of blooms) {
+    const sway = Math.sin(elapsedTime * 2.2 + b.phase) * 2.6 * ease;
+    const stemH = 15 * ease;
+
+    // Lush fresh grass blades at base
+    ctx.strokeStyle = '#62b65a';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(b.x - 4, b.y);
+    ctx.quadraticCurveTo(b.x - 6, b.y - stemH * 0.5, b.x - 8 + sway * 0.5, b.y - stemH * 0.72);
+    ctx.moveTo(b.x + 4, b.y);
+    ctx.quadraticCurveTo(b.x + 6, b.y - stemH * 0.5, b.x + 8 + sway * 0.5, b.y - stemH * 0.72);
+    ctx.moveTo(b.x, b.y);
+    ctx.quadraticCurveTo(b.x + sway * 0.4, b.y - stemH * 0.6, b.x + sway, b.y - stemH);
+    ctx.stroke();
+
+    // Flower petals opening as bloomProgress > 0.25
+    if (ease > 0.25) {
+      const r = 4.6 * Math.min(1, (ease - 0.25) / 0.75);
+      const fx = b.x + sway;
+      const fy = b.y - stemH;
+
+      ctx.fillStyle = b.petal;
+      for (let p = 0; p < 5; p++) {
+        const a = (Math.PI * 2 * p) / 5 + elapsedTime * 0.15;
+        ctx.beginPath();
+        ctx.arc(fx + Math.cos(a) * r * 0.7, fy + Math.sin(a) * r * 0.7, r * 0.55, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.fillStyle = b.center;
+      ctx.beginPath();
+      ctx.arc(fx, fy, r * 0.42, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 
