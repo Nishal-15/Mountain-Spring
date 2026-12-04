@@ -5,6 +5,8 @@
  */
 
 import { Sprite } from './sprite.js';
+import { moveWithCollisions, playerNearBlocker } from './collision.js';
+import { CHANNEL_STATES, evaluateChannelGraph } from './channel.js';
 
 export const DEFAULT_TERRAIN_BOUNDS = Object.freeze({
   minX: 20,
@@ -53,6 +55,7 @@ export class PlayerSprite extends Sprite {
     this.isMoving = false;
 
     this.interactionRadius = config.interactionRadius ?? 72;
+    this.interactionPadding = config.interactionPadding ?? 24;
     this.nearbyBlocker = null;
   }
 
@@ -330,8 +333,12 @@ export function updatePlayer(player, dt, gameState, input = null) {
     player.vy = 0;
   }
 
-  player.x += player.vx * dt;
-  player.y += player.vy * dt;
+  const solids = [
+    ...(gameState?.walls ?? []),
+    ...(gameState?.blockers ?? []),
+  ];
+
+  moveWithCollisions(player, player.vx * dt, player.vy * dt, solids);
 
   const terrainBounds = gameState?.level?.playBounds ?? DEFAULT_TERRAIN_BOUNDS;
   player.clampToBounds(terrainBounds);
@@ -346,8 +353,41 @@ export function updatePlayer(player, dt, gameState, input = null) {
     player.walkPhase = 0;
   }
 
-  const nearby = player.findNearbyBlockers(gameState?.blockers ?? []);
-  player.nearbyBlocker = nearby.length > 0 ? nearby[0].blocker : null;
+  // Detect nearest uncleared blocker via AABB proximity check
+  let nearest = null;
+  let nearestDist = Infinity;
+  for (const blocker of gameState?.blockers ?? []) {
+    if (playerNearBlocker(player, blocker, player.interactionPadding)) {
+      const dist = player.distanceTo(blocker);
+      if (dist < nearestDist) {
+        nearestDist = dist;
+        nearest = blocker;
+      }
+    }
+  }
+  player.nearbyBlocker = nearest;
+
+  // Trigger type-specific blocker interaction on E / Space
+  if (player.nearbyBlocker && input?.wasActionJustPressed('interact')) {
+    const target = player.nearbyBlocker;
+    const outcome = target.interact(player);
+    if (outcome.points > 0 && gameState) {
+      gameState.score += outcome.points;
+    }
+
+    if (outcome.startedClear && gameState) {
+      gameState.blockagesCleared += 1;
+      if (target.channelId) {
+        const linked = (gameState.channels ?? []).find(
+          (ch) => ch.id === target.channelId
+        );
+        if (linked) {
+          linked.setStatus(CHANNEL_STATES.OPEN);
+        }
+      }
+      evaluateChannelGraph(gameState.channels ?? []);
+    }
+  }
 }
 
 /**

@@ -5,14 +5,20 @@
  * branches, and junctions), and blocker placements.
  */
 
+export const DEFAULT_ROCK_WALLS = [
+  { id: 'wall-left-cliff', x: 0, y: 276, w: 122, h: 120 },
+  { id: 'wall-right-cliff', x: 842, y: 280, w: 118, h: 132 },
+];
+
 export const LEVELS = [
   {
     id: 1,
     name: 'Alpine Meadow (Training)',
     timeLimit: 0, // 0 indicates no countdown pressure for training
     source: { x: 82, y: 320, w: 96, h: 74 },
-    pool: { x: 720, y: 382, w: 148, h: 88, fillRatio: 0.25 },
+    pool: { x: 720, y: 382, w: 148, h: 88, fillRatio: 0 },
     playerStart: { x: 205, y: 344, w: 40, h: 48 },
+    walls: DEFAULT_ROCK_WALLS,
     channels: [
       {
         id: 'l1-source',
@@ -59,7 +65,7 @@ export const LEVELS = [
       },
       {
         id: 'l1-lower-2',
-        status: 'OPEN',
+        status: 'BLOCKED',
         pathWidth: 24,
         points: [
           { x: 492, y: 458 },
@@ -80,9 +86,10 @@ export const LEVELS = [
       },
     ],
     blockers: [
-      { id: 'l1-rock', type: 'rock', channelId: 'l1-upper-1', x: 368, y: 340, w: 52, h: 44 },
-      { id: 'l1-log', type: 'log', channelId: 'l1-lower-1', x: 374, y: 438, w: 76, h: 36 },
-      { id: 'l1-ice', type: 'ice', channelId: 'l1-outlet', x: 636, y: 392, w: 52, h: 46 },
+      { id: 'l1-rock', type: 'ROCK', channelId: 'l1-upper-1', x: 368, y: 340, w: 52, h: 44 },
+      { id: 'l1-log', type: 'LOG', channelId: 'l1-lower-1', x: 374, y: 438, w: 76, h: 36 },
+      { id: 'l1-mud', type: 'MUD', channelId: 'l1-lower-2', x: 522, y: 416, w: 58, h: 40 },
+      { id: 'l1-ice', type: 'ICE', channelId: 'l1-outlet', x: 636, y: 392, w: 52, h: 46, maxHits: 3 },
     ],
   },
   {
@@ -90,8 +97,9 @@ export const LEVELS = [
     name: 'Shifting Gorge',
     timeLimit: 60,
     source: { x: 82, y: 320, w: 96, h: 74 },
-    pool: { x: 720, y: 382, w: 148, h: 88, fillRatio: 0.15 },
+    pool: { x: 720, y: 382, w: 148, h: 88, fillRatio: 0 },
     playerStart: { x: 196, y: 394, w: 40, h: 48 },
+    walls: DEFAULT_ROCK_WALLS,
     channels: [
       {
         id: 'l2-source',
@@ -171,6 +179,7 @@ export function getLevelDefinition(index) {
     source: { ...level.source },
     pool: { ...level.pool },
     playerStart: { ...level.playerStart },
+    walls: (level.walls ?? DEFAULT_ROCK_WALLS).map((wall) => ({ ...wall })),
     channels: level.channels.map((channel) => ({
       ...channel,
       points: channel.points.map((pt) => ({ ...pt })),
