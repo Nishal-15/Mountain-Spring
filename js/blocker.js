@@ -48,6 +48,10 @@ export class Blocker extends Sprite {
     this.type = normalizeBlockerType(config.type);
     this.channelId = config.channelId ?? null;
     this.moving = Boolean(config.moving);
+    this.motion = config.motion ? { ...config.motion } : null;
+    this.originX = this.x;
+    this.originY = this.y;
+    this.motionTime = 0;
 
     this.cleared = Boolean(config.cleared);
     this.clearing = false;
@@ -183,6 +187,19 @@ export class Blocker extends Sprite {
    * @param {number} dt - Delta time in seconds.
    */
   updateAnimation(dt) {
+    if (this.moving && this.motion && this.isBlocking()) {
+      this.motionTime += dt;
+      const speed = this.motion.speed ?? 1.5;
+      const amplitude = this.motion.amplitude ?? 30;
+      const phase = this.motion.phase ?? 0;
+      const offset = Math.sin(this.motionTime * speed + phase) * amplitude;
+      if (this.motion.axis === 'x') {
+        this.x = this.originX + offset;
+      } else {
+        this.y = this.originY + offset;
+      }
+    }
+
     if (this.shakeTimer > 0) {
       this.shakeTimer = Math.max(0, this.shakeTimer - dt);
     }

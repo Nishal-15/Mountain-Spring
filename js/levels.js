@@ -1,8 +1,8 @@
 /**
  * levels.js
- * Data-driven level definitions for Mountain Spring (G0491).
- * Configures source/pool positions, channel segment graphs (OPEN/BLOCKED,
- * branches, and junctions), and blocker placements.
+ * Complete data-driven level definitions for Mountain Spring (G0491).
+ * Configures channel layouts, blocker types/positions, moving-blocker patterns,
+ * source/pool coordinates, player start positions, terrain bounds, and timers.
  */
 
 export const DEFAULT_ROCK_WALLS = [
@@ -10,11 +10,19 @@ export const DEFAULT_ROCK_WALLS = [
   { id: 'wall-right-cliff', x: 842, y: 280, w: 118, h: 132 },
 ];
 
+export const DEFAULT_PLAY_BOUNDS = {
+  minX: 20,
+  maxX: 940,
+  minY: 300,
+  maxY: 526,
+};
+
 export const LEVELS = [
   {
     id: 1,
     name: 'Alpine Meadow (Training)',
-    timeLimit: 0, // 0 indicates no countdown pressure for training
+    timeLimit: 0, // No countdown pressure in Level 1 training
+    playBounds: { ...DEFAULT_PLAY_BOUNDS },
     source: { x: 82, y: 320, w: 96, h: 74 },
     pool: { x: 720, y: 382, w: 148, h: 88, fillRatio: 0 },
     playerStart: { x: 205, y: 344, w: 40, h: 48 },
@@ -95,10 +103,11 @@ export const LEVELS = [
   {
     id: 2,
     name: 'Shifting Gorge',
-    timeLimit: 60,
+    timeLimit: 55, // Tighter countdown in Level 2
+    playBounds: { ...DEFAULT_PLAY_BOUNDS },
     source: { x: 82, y: 320, w: 96, h: 74 },
     pool: { x: 720, y: 382, w: 148, h: 88, fillRatio: 0 },
-    playerStart: { x: 196, y: 394, w: 40, h: 48 },
+    playerStart: { x: 186, y: 392, w: 40, h: 48 },
     walls: DEFAULT_ROCK_WALLS,
     channels: [
       {
@@ -137,7 +146,7 @@ export const LEVELS = [
       },
       {
         id: 'l2-south',
-        status: 'OPEN',
+        status: 'BLOCKED',
         pathWidth: 22,
         points: [
           { x: 256, y: 396 },
@@ -159,7 +168,49 @@ export const LEVELS = [
         next: [],
       },
     ],
-    blockers: [],
+    blockers: [
+      {
+        id: 'l2-log-drift',
+        type: 'LOG',
+        channelId: 'l2-north',
+        x: 396,
+        y: 326,
+        w: 76,
+        h: 36,
+        moving: true,
+        motion: { axis: 'x', amplitude: 42, speed: 1.7, phase: 0.4 },
+      },
+      {
+        id: 'l2-rock-patrol',
+        type: 'ROCK',
+        channelId: 'l2-mid',
+        x: 406,
+        y: 382,
+        w: 52,
+        h: 44,
+        moving: true,
+        motion: { axis: 'y', amplitude: 32, speed: 2.0, phase: 0 },
+      },
+      {
+        id: 'l2-mud-south',
+        type: 'MUD',
+        channelId: 'l2-south',
+        x: 410,
+        y: 448,
+        w: 58,
+        h: 40,
+      },
+      {
+        id: 'l2-ice-outlet',
+        type: 'ICE',
+        channelId: 'l2-outlet',
+        x: 636,
+        y: 388,
+        w: 52,
+        h: 46,
+        maxHits: 3,
+      },
+    ],
   },
 ];
 
@@ -176,6 +227,7 @@ export function getLevelDefinition(index) {
 
   return {
     ...level,
+    playBounds: { ...(level.playBounds ?? DEFAULT_PLAY_BOUNDS) },
     source: { ...level.source },
     pool: { ...level.pool },
     playerStart: { ...level.playerStart },
@@ -185,6 +237,9 @@ export function getLevelDefinition(index) {
       points: channel.points.map((pt) => ({ ...pt })),
       next: [...channel.next],
     })),
-    blockers: level.blockers.map((blocker) => ({ ...blocker })),
+    blockers: level.blockers.map((blocker) => ({
+      ...blocker,
+      motion: blocker.motion ? { ...blocker.motion } : null,
+    })),
   };
 }

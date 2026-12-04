@@ -8,6 +8,7 @@ import { getLevelDefinition } from './levels.js';
 import { createPlayer, updatePlayer, renderPlayer } from './player.js';
 import {
   createChannelNetwork,
+  evaluateChannelGraph,
   updateChannel,
   renderChannel,
 } from './channel.js';
@@ -132,22 +133,44 @@ export function setState(nextState) {
 }
 
 /**
- * Instantiates procedural sprites and the data-driven channel graph for the active level.
+ * Loads level `n` (1-based) from levels.js and fully resets entities and level state.
+ * @param {number} levelNumber - 1-based level number (1 or 2).
+ * @param {object} [options={}] - Optional flags ({ preserveScore: boolean }).
+ * @returns {object} Loaded level definition.
  */
-function populateWorldSprites() {
-  const levelDef = GameState.level ?? getLevelDefinition(GameState.currentLevel - 1);
+export function loadLevel(levelNumber, options = {}) {
+  const index = Math.max(0, Number(levelNumber) - 1);
+  const levelDef = getLevelDefinition(index);
+  if (!levelDef) {
+    throw new Error(`Unknown level number: ${String(levelNumber)}`);
+  }
+
+  GameState.currentLevel = levelDef.id;
   GameState.level = levelDef;
+  if (!options.preserveScore) {
+    GameState.score = 0;
+  }
+  GameState.scoreBreakdown = createScoreBreakdown();
+  GameState.timer = levelDef.timeLimit ?? 0;
+  GameState.levelElapsed = 0;
+  GameState.blockagesCleared = 0;
+  GameState.springFlowStatus = SPRING_FLOW_STATUS.BLOCKED;
+  GameState.elapsedTime = 0;
+  GameState.paused = false;
+  GameState.popups = [];
 
   GameState.water = createWaterSystem({
-    source: levelDef?.source ?? { x: 82, y: 320, w: 96, h: 74 },
-    pool: levelDef?.pool ?? { x: 720, y: 382, w: 148, h: 88, fillRatio: 0.25 },
+    source: levelDef.source,
+    pool: levelDef.pool,
   });
-
-  GameState.channels = createChannelNetwork(levelDef?.channels ?? []);
-  GameState.blockers = (levelDef?.blockers ?? []).map((cfg) => createBlocker(cfg));
-  GameState.walls = (levelDef?.walls ?? []).map((w) => ({ ...w }));
-  GameState.player = createPlayer(levelDef?.playerStart ?? { x: 205, y: 344, w: 40, h: 48 });
+  GameState.channels = createChannelNetwork(levelDef.channels);
+  GameState.blockers = levelDef.blockers.map((cfg) => createBlocker(cfg));
+  GameState.walls = levelDef.walls.map((w) => ({ ...w }));
+  GameState.player = createPlayer(levelDef.playerStart);
   GameState.totalBlockages = GameState.channels.filter((ch) => ch.isBlocked()).length;
+
+  evaluateChannelGraph(GameState.channels);
+  return levelDef;
 }
 
 /**
@@ -157,49 +180,25 @@ function populateWorldSprites() {
 export function initGame(input) {
   GameState.previousState = null;
   GameState.state = GAME_STATES.MENU;
-  GameState.paused = false;
-  GameState.score = 0;
-  GameState.scoreBreakdown = createScoreBreakdown();
-  GameState.timer = 0;
-  GameState.levelElapsed = 0;
-  GameState.currentLevel = 1;
-  GameState.blockagesCleared = 0;
-  GameState.springFlowStatus = SPRING_FLOW_STATUS.BLOCKED;
-  GameState.elapsedTime = 0;
   GameState.showFps = false;
   GameState.showHitboxes = false;
   GameState.fps = 0;
   GameState.frameTimeMs = 0;
-  GameState.popups = [];
-  GameState.level = getLevelDefinition(0);
-  GameState.timer = GameState.level?.timeLimit ?? 0;
-  populateWorldSprites();
+  loadLevel(1);
   if (input !== undefined) {
     GameState.input = input;
   }
 }
 
 /**
- * Restarts the active level (or resets metrics while in MENU/TUTORIAL)
+ * Restarts the active level (or resets Level 1 from WIN)
  * without discarding debug preferences or bound input manager.
  */
 export function restartGame() {
-  if (GameState.state === GAME_STATES.WIN) {
-    GameState.currentLevel = 1;
-  }
+  const targetLevel =
+    GameState.state === GAME_STATES.WIN ? 1 : GameState.currentLevel;
 
-  const levelDef = getLevelDefinition(GameState.currentLevel - 1);
-  GameState.level = levelDef;
-  GameState.score = 0;
-  GameState.scoreBreakdown = createScoreBreakdown();
-  GameState.timer = levelDef ? levelDef.timeLimit : 0;
-  GameState.levelElapsed = 0;
-  GameState.blockagesCleared = 0;
-  GameState.springFlowStatus = SPRING_FLOW_STATUS.BLOCKED;
-  GameState.elapsedTime = 0;
-  GameState.paused = false;
-  GameState.popups = [];
-  populateWorldSprites();
+  loadLevel(targetLevel);
 
   if (
     GameState.state === GAME_STATES.PLAYING ||
