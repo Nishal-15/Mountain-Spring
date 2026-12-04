@@ -58,6 +58,7 @@ export class PlayerSprite extends Sprite {
     this.interactionRadius = config.interactionRadius ?? 72;
     this.interactionPadding = config.interactionPadding ?? 24;
     this.nearbyBlocker = null;
+    this.crushInvulnTimer = 0;
   }
 
   /**
@@ -306,6 +307,10 @@ export function createPlayer(config = {}) {
 export function updatePlayer(player, dt, gameState, input = null) {
   if (!player) {
     return;
+  }
+
+  if (player.crushInvulnTimer > 0) {
+    player.crushInvulnTimer = Math.max(0, player.crushInvulnTimer - dt);
   }
 
   const move = input ? input.getMoveVector() : { x: 0, y: 0 };

@@ -8,7 +8,7 @@
 import { Sprite } from './sprite.js';
 import { rectsOverlap, pointToPolylineDistance } from './collision.js';
 import { CHANNEL_STATES, evaluateChannelGraph } from './channel.js';
-import { applyReclogPenalty } from './scoring.js';
+import { applyReclogPenalty, spawnFloatingPopup } from './scoring.js';
 
 export const BLOCKER_TYPES = Object.freeze({
   ROCK: 'ROCK',
@@ -817,6 +817,18 @@ export class MovingBlocker extends Blocker {
 
       if (typeof player.clampToBounds === 'function') {
         player.clampToBounds(gameState?.level?.playBounds);
+      }
+
+      if (player.crushInvulnTimer <= 0 && gameState) {
+        player.crushInvulnTimer = 0.9;
+        gameState.playerCrushes = (gameState.playerCrushes ?? 0) + 1;
+        spawnFloatingPopup(
+          gameState,
+          player.x + player.w * 0.5,
+          player.y - 10,
+          `CRUSHED (${gameState.playerCrushes}/${gameState.maxPlayerCrushes ?? 3})`,
+          '#ff7b7b'
+        );
       }
     }
   }
