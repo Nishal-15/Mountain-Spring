@@ -356,7 +356,7 @@ export function update(dt, input = GameState.input) {
   updateTutorial(GameState);
   updateScorePopups(GameState, dt);
 
-  // Win transition once water reaches the pool and fills for a brief celebration beat
+  // Win or Lose transition checks
   if (isSpringRestored(GameState) && GameState.water?.pool?.fillRatio >= 0.95) {
     GameState.restorationHoldTimer += dt;
     if (GameState.restorationHoldTimer >= 1.1) {
@@ -365,6 +365,9 @@ export function update(dt, input = GameState.input) {
     }
   } else {
     GameState.restorationHoldTimer = 0;
+    if ((GameState.level?.timeLimit ?? 0) > 0 && GameState.timer <= 0) {
+      setState(GAME_STATES.LOSE);
+    }
   }
 }
 
