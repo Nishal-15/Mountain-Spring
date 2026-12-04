@@ -14,13 +14,17 @@ export function drawMountainScene(ctx, state) {
   const { width, height, elapsedTime } = state;
   const bloomProgress = state?.water?.restorationProgress ?? 0;
 
-  drawSkyAndSun(ctx, width, height);
-  drawDriftingClouds(ctx, width, elapsedTime);
-  drawFarMountainSilhouettes(ctx, width);
-  drawSnowCappedPeaks(ctx);
+  // Subtle horizontal parallax offset driven by player position (world floor stays at 0)
+  const playerCenterX = state?.player ? state.player.x + state.player.w * 0.5 : width * 0.5;
+  const normX = (playerCenterX - width * 0.5) / (width * 0.5);
+
+  drawSkyAndSun(ctx, width, height, normX);
+  drawDriftingClouds(ctx, width, elapsedTime, normX);
+  drawFarMountainSilhouettes(ctx, width, normX * -6);
+  drawSnowCappedPeaks(ctx, normX * -12);
   drawValleyMist(ctx, width, elapsedTime);
-  drawMidgroundSilhouettes(ctx, width, height);
-  drawPineTreeline(ctx, width);
+  drawMidgroundSilhouettes(ctx, width, height, normX * -18);
+  drawPineTreeline(ctx, width, normX * -18);
   drawForegroundMeadow(ctx, width, height);
   drawRockWalls(ctx, width);
   drawGrassAndSnowPatches(ctx);
@@ -29,6 +33,43 @@ export function drawMountainScene(ctx, state) {
   if (bloomProgress > 0) {
     drawRestorationBlooms(ctx, elapsedTime, bloomProgress);
   }
+  drawDaylightGradient(ctx, width, height);
+}
+
+/**
+ * Draws a soft radial edge vignette framing the alpine scene.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {number} width
+ * @param {number} height
+ */
+export function drawSceneVignette(ctx, width, height) {
+  const vig = ctx.createRadialGradient(
+    width * 0.5,
+    height * 0.5,
+    width * 0.3,
+    width * 0.5,
+    height * 0.5,
+    width * 0.68
+  );
+  vig.addColorStop(0, 'rgba(9, 20, 19, 0)');
+  vig.addColorStop(1, 'rgba(9, 20, 19, 0.34)');
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 0, width, height);
+}
+
+/**
+ * Applies a warm sunlit daylight gradient from the upper-left alpine sun.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {number} width
+ * @param {number} height
+ */
+function drawDaylightGradient(ctx, width, height) {
+  const lightGrad = ctx.createLinearGradient(0, 0, width * 0.85, height);
+  lightGrad.addColorStop(0, 'rgba(255, 246, 205, 0.13)');
+  lightGrad.addColorStop(0.5, 'rgba(255, 248, 224, 0)');
+  lightGrad.addColorStop(1, 'rgba(16, 40, 44, 0.14)');
+  ctx.fillStyle = lightGrad;
+  ctx.fillRect(0, 0, width, height);
 }
 
 /**
@@ -37,7 +78,7 @@ export function drawMountainScene(ctx, state) {
  * @param {number} width
  * @param {number} height
  */
-function drawSkyAndSun(ctx, width, height) {
+function drawSkyAndSun(ctx, width, height, parallaxNorm = 0) {
   const skyGrad = ctx.createLinearGradient(0, 0, 0, height * 0.68);
   skyGrad.addColorStop(0, '#325a7e');
   skyGrad.addColorStop(0.48, '#6ca3c1');
@@ -45,7 +86,8 @@ function drawSkyAndSun(ctx, width, height) {
   ctx.fillStyle = skyGrad;
   ctx.fillRect(0, 0, width, height);
 
-  const sunGrad = ctx.createRadialGradient(185, 114, 12, 185, 114, 185);
+  const sunX = 185 - parallaxNorm * 4;
+  const sunGrad = ctx.createRadialGradient(sunX, 114, 12, sunX, 114, 185);
   sunGrad.addColorStop(0, 'rgba(255, 250, 226, 0.94)');
   sunGrad.addColorStop(0.28, 'rgba(255, 242, 204, 0.36)');
   sunGrad.addColorStop(1, 'rgba(255, 242, 204, 0)');
@@ -58,8 +100,9 @@ function drawSkyAndSun(ctx, width, height) {
  * @param {CanvasRenderingContext2D} ctx
  * @param {number} width
  * @param {number} elapsedTime
+ * @param {number} [parallaxNorm=0]
  */
-function drawDriftingClouds(ctx, width, elapsedTime) {
+function drawDriftingClouds(ctx, width, elapsedTime, parallaxNorm = 0) {
   const clouds = [
     { baseX: 90, y: 80, scale: 1.0, speed: 5.5, alpha: 0.62 },
     { baseX: 340, y: 52, scale: 0.85, speed: 3.8, alpha: 0.45 },
@@ -70,7 +113,7 @@ function drawDriftingClouds(ctx, width, elapsedTime) {
   ctx.save();
   for (const cloud of clouds) {
     const wrapWidth = width + 240;
-    const x = ((cloud.baseX + elapsedTime * cloud.speed) % wrapWidth) - 120;
+    const x = ((cloud.baseX + elapsedTime * cloud.speed) % wrapWidth) - 120 - parallaxNorm * 8;
     const y = cloud.y;
     const s = cloud.scale;
 
@@ -91,10 +134,12 @@ function drawDriftingClouds(ctx, width, elapsedTime) {
  * @param {CanvasRenderingContext2D} ctx
  * @param {number} width
  */
-function drawFarMountainSilhouettes(ctx, width) {
+function drawFarMountainSilhouettes(ctx, width, offsetX = 0) {
+  ctx.save();
+  ctx.translate(offsetX, 0);
   ctx.fillStyle = '#85a5b9';
   ctx.beginPath();
-  ctx.moveTo(0, 265);
+  ctx.moveTo(-24, 265);
   ctx.lineTo(75, 185);
   ctx.lineTo(185, 224);
   ctx.lineTo(295, 132);
@@ -103,18 +148,22 @@ function drawFarMountainSilhouettes(ctx, width) {
   ctx.lineTo(665, 205);
   ctx.lineTo(790, 148);
   ctx.lineTo(905, 198);
-  ctx.lineTo(width, 174);
-  ctx.lineTo(width, 325);
-  ctx.lineTo(0, 325);
+  ctx.lineTo(width + 24, 174);
+  ctx.lineTo(width + 24, 325);
+  ctx.lineTo(-24, 325);
   ctx.closePath();
   ctx.fill();
+  ctx.restore();
 }
 
 /**
  * Draws faceted alpine mountain peaks with sunlit and shaded snow caps.
  * @param {CanvasRenderingContext2D} ctx
+ * @param {number} [offsetX=0]
  */
-function drawSnowCappedPeaks(ctx) {
+function drawSnowCappedPeaks(ctx, offsetX = 0) {
+  ctx.save();
+  ctx.translate(offsetX, 0);
   const peaks = [
     { leftX: -40, peakX: 135, peakY: 136, rightX: 330, baseY: 325, snowY: 194 },
     { leftX: 195, peakX: 390, peakY: 96, rightX: 600, baseY: 325, snowY: 174 },
@@ -166,6 +215,7 @@ function drawSnowCappedPeaks(ctx) {
     ctx.closePath();
     ctx.fill();
   }
+  ctx.restore();
 }
 
 /**
@@ -202,33 +252,36 @@ function drawValleyMist(ctx, width, elapsedTime) {
  * @param {number} width
  * @param {number} height
  */
-function drawMidgroundSilhouettes(ctx, width, height) {
+function drawMidgroundSilhouettes(ctx, width, height, offsetX = 0) {
+  ctx.save();
+  ctx.translate(offsetX, 0);
   // Slate mountain silhouette ridge
   ctx.fillStyle = '#40636a';
   ctx.beginPath();
-  ctx.moveTo(0, 296);
+  ctx.moveTo(-28, 296);
   ctx.lineTo(145, 250);
   ctx.lineTo(290, 286);
   ctx.lineTo(475, 242);
   ctx.lineTo(665, 288);
   ctx.lineTo(835, 248);
-  ctx.lineTo(width, 282);
-  ctx.lineTo(width, height);
-  ctx.lineTo(0, height);
+  ctx.lineTo(width + 28, 282);
+  ctx.lineTo(width + 28, height);
+  ctx.lineTo(-28, height);
   ctx.closePath();
   ctx.fill();
 
   // Evergreen foothill slope
   ctx.fillStyle = '#2b5242';
   ctx.beginPath();
-  ctx.moveTo(0, 336);
+  ctx.moveTo(-28, 336);
   ctx.quadraticCurveTo(135, 298, 290, 332);
   ctx.quadraticCurveTo(475, 370, 650, 322);
-  ctx.quadraticCurveTo(815, 280, width, 328);
-  ctx.lineTo(width, height);
-  ctx.lineTo(0, height);
+  ctx.quadraticCurveTo(815, 280, width + 28, 328);
+  ctx.lineTo(width + 28, height);
+  ctx.lineTo(-28, height);
   ctx.closePath();
   ctx.fill();
+  ctx.restore();
 }
 
 /**
@@ -236,7 +289,9 @@ function drawMidgroundSilhouettes(ctx, width, height) {
  * @param {CanvasRenderingContext2D} ctx
  * @param {number} width
  */
-function drawPineTreeline(ctx, width) {
+function drawPineTreeline(ctx, width, offsetX = 0) {
+  ctx.save();
+  ctx.translate(offsetX, 0);
   const trees = [
     { x: 34, y: 326, h: 42 },
     { x: 66, y: 320, h: 52 },
@@ -264,6 +319,7 @@ function drawPineTreeline(ctx, width) {
     ctx.closePath();
     ctx.fill();
   }
+  ctx.restore();
 }
 
 /**

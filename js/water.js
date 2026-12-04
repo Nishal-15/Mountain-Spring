@@ -200,6 +200,28 @@ export class PoolSprite extends Sprite {
       ctx.ellipse(cx, cy + h * 0.02, waterRx, waterRy, 0, 0, Math.PI * 2);
       ctx.fill();
 
+      // Animated sine-wave water shader bands clipped to the pool surface
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + h * 0.02, waterRx, waterRy, 0, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.strokeStyle = 'rgba(220, 253, 255, 0.45)';
+      ctx.lineWidth = 1.6;
+      for (let band = -1; band <= 1; band++) {
+        const baseY = cy + h * 0.02 + band * waterRy * 0.42;
+        ctx.beginPath();
+        for (let sx = cx - waterRx; sx <= cx + waterRx; sx += 6) {
+          const sy = baseY + Math.sin(sx * 0.09 + elapsed * 3.6 + band * 1.4) * 2.2;
+          if (sx === cx - waterRx) {
+            ctx.moveTo(sx, sy);
+          } else {
+            ctx.lineTo(sx, sy);
+          }
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+
       // Animated concentric surface shimmer
       const ripple = (Math.sin(elapsed * 3) + 1) * 0.5;
       ctx.strokeStyle = 'rgba(225, 252, 255, 0.65)';

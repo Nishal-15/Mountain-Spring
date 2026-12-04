@@ -212,36 +212,36 @@ export class ChannelSegment extends Sprite {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    // 1. Carved earthen/stone bank rim
+    // 1. Carved earthen/stone bank rim (clear contrast between OPEN vs BLOCKED)
     this.tracePath(ctx);
-    ctx.strokeStyle = isBlocked ? '#5b5349' : '#6f6b5c';
+    ctx.strokeStyle = isBlocked ? '#4f3a31' : '#657869';
     ctx.lineWidth = this.pathWidth + 10;
     ctx.stroke();
 
     // 2. Inner stone bevel
     this.tracePath(ctx);
-    ctx.strokeStyle = '#4e4b42';
+    ctx.strokeStyle = isBlocked ? '#382821' : '#4a5d54';
     ctx.lineWidth = this.pathWidth + 4;
     ctx.stroke();
 
-    // 3. Recessed carved bed (dry slate or blocked darkened trench)
+    // 3. Recessed carved bed (clean slate-teal OPEN vs dark choked BLOCKED)
     this.tracePath(ctx);
-    ctx.strokeStyle = isBlocked ? '#342e28' : '#424742';
+    ctx.strokeStyle = isBlocked ? '#261d18' : '#3a4f4a';
     ctx.lineWidth = this.pathWidth - 4;
     ctx.stroke();
 
-    // 4. Inner dry bed detail or blocked warning dashes
+    // 4. Inner bed detail: welcoming stone shimmer for OPEN, warning cross-hash for BLOCKED
     this.tracePath(ctx);
     if (isBlocked) {
-      ctx.strokeStyle = 'rgba(186, 118, 92, 0.48)';
-      ctx.lineWidth = 3;
-      ctx.setLineDash([6, 8]);
+      ctx.strokeStyle = 'rgba(219, 108, 78, 0.72)';
+      ctx.lineWidth = 3.5;
+      ctx.setLineDash([5, 7]);
       ctx.stroke();
       ctx.setLineDash([]);
     } else {
-      ctx.strokeStyle = 'rgba(116, 126, 118, 0.42)';
+      ctx.strokeStyle = 'rgba(150, 198, 184, 0.45)';
       ctx.lineWidth = 2;
-      ctx.setLineDash([8, 10]);
+      ctx.setLineDash([10, 8]);
       ctx.stroke();
       ctx.setLineDash([]);
     }

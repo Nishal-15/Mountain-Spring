@@ -202,6 +202,8 @@ export function hitTestUIButton(GameState, mx, my) {
  */
 export function renderUI(ctx, GameState) {
   const { STATES, state } = GameState;
+  const t = Math.max(0, Math.min(1, GameState.uiAlpha ?? 1));
+  const easeAlpha = 1 - (1 - t) * (1 - t);
 
   if (state !== STATES.MENU && state !== STATES.TUTORIAL) {
     renderHUD(ctx, GameState);
@@ -209,6 +211,12 @@ export function renderUI(ctx, GameState) {
 
   if (state === STATES.PLAYING) {
     renderTutorialOverlay(ctx, GameState);
+  }
+
+  ctx.save();
+  if (state !== STATES.PLAYING) {
+    ctx.globalAlpha = easeAlpha;
+    ctx.translate(0, (1 - easeAlpha) * 10);
   }
 
   switch (state) {
@@ -255,6 +263,7 @@ export function renderUI(ctx, GameState) {
     default:
       break;
   }
+  ctx.restore();
 
   if (GameState.showFps) {
     renderFpsCounter(ctx, GameState);

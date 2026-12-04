@@ -31,7 +31,7 @@ import {
 } from './scoring.js';
 import { createTutorialState, updateTutorial } from './tutorial.js';
 import { sound } from './audio.js';
-import { drawMountainScene } from './scene.js';
+import { drawMountainScene, drawSceneVignette } from './scene.js';
 import { renderUI, hitTestUIButton } from './ui.js';
 
 export const CANVAS_WIDTH = 960;
@@ -90,6 +90,7 @@ export const GameState = {
 
   // Timing & debug diagnostics
   elapsedTime: 0,
+  uiAlpha: 1,
   showFps: false,
   showHitboxes: false,
   muted: false,
@@ -138,6 +139,7 @@ export function setState(nextState) {
   GameState.previousState = GameState.state;
   GameState.state = nextState;
   GameState.paused = nextState === GAME_STATES.PAUSED;
+  GameState.uiAlpha = 0;
 
   return GameState.state;
 }
@@ -420,6 +422,10 @@ export function setFpsMetrics(fps, frameTimeMs) {
  * @param {object|null} [input=GameState.input] - Keyboard and mouse input manager.
  */
 export function update(dt, input = GameState.input) {
+  if (GameState.uiAlpha < 1) {
+    GameState.uiAlpha = Math.min(1, GameState.uiAlpha + dt * 5.5);
+  }
+
   if (GameState.state === GAME_STATES.PAUSED || GameState.paused) {
     sound.updateWaterTrickle(0, false);
     return;
@@ -517,5 +523,6 @@ export function render(ctx) {
 
   ctx.restore();
 
+  drawSceneVignette(ctx, GameState.width, GameState.height);
   renderUI(ctx, GameState);
 }
