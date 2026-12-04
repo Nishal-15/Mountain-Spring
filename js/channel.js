@@ -45,6 +45,66 @@ function computeSegmentBounds(points, pathWidth) {
 }
 
 /**
+ * Computes segment lengths and total polyline length for smooth water progression.
+ * @param {Array<{ x: number, y: number }>} points
+ * @returns {{ lengths: number[], totalLength: number }}
+ */
+function computePolylineMetrics(points) {
+  const lengths = [];
+  let totalLength = 0;
+  for (let i = 1; i < points.length; i++) {
+    const len = Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
+    lengths.push(len);
+    totalLength += len;
+  }
+  return { lengths, totalLength: Math.max(1, totalLength) };
+}
+
+/**
+ * Traces a partial polyline from t=0 to progress in [0, 1] and returns the tip point.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {Array<{ x: number, y: number }>} points
+ * @param {number[]} lengths
+ * @param {number} totalLength
+ * @param {number} progress
+ * @returns {{ x: number, y: number } | null}
+ */
+function tracePartialPolyline(ctx, points, lengths, totalLength, progress) {
+  if (points.length < 2 || progress <= 0) {
+    return null;
+  }
+
+  const targetDist = Math.min(1, Math.max(0, progress)) * totalLength;
+  let remaining = targetDist;
+
+  ctx.beginPath();
+  ctx.moveTo(points[0].x, points[0].y);
+
+  for (let i = 0; i < lengths.length; i++) {
+    const segLen = lengths[i];
+    const p1 = points[i + 1];
+
+    if (remaining >= segLen || segLen === 0) {
+      ctx.lineTo(p1.x, p1.y);
+      remaining -= segLen;
+      if (remaining <= 0.001) {
+        return { x: p1.x, y: p1.y };
+      }
+    } else {
+      const p0 = points[i];
+      const frac = remaining / segLen;
+      const tipX = p0.x + (p1.x - p0.x) * frac;
+      const tipY = p0.y + (p1.y - p0.y) * frac;
+      ctx.lineTo(tipX, tipY);
+      return { x: tipX, y: tipY };
+    }
+  }
+
+  const last = points[points.length - 1];
+  return { x: last.x, y: last.y };
+}
+
+/**
  * Procedural carved channel segment node in the spring water graph.
  */
 export class ChannelSegment extends Sprite {
@@ -76,6 +136,9 @@ export class ChannelSegment extends Sprite {
 
     this.id = config.id ?? 'channel-0';
     this.points = points;
+    const metrics = computePolylineMetrics(points);
+    this.segmentLengths = metrics.lengths;
+    this.totalLength = metrics.totalLength;
     this.pathWidth = pathWidth;
     this.status =
       config.status === CHANNEL_STATES.BLOCKED || config.blocked
@@ -161,28 +224,15 @@ export class ChannelSegment extends Sprite {
     ctx.lineWidth = this.pathWidth + 4;
     ctx.stroke();
 
-    // 3. Recessed carved bed (flowing water, open dry slate, or blocked darkened trench)
+    // 3. Recessed carved bed (dry slate or blocked darkened trench)
     this.tracePath(ctx);
-    if (this.filled && !isBlocked) {
-      ctx.strokeStyle = '#33b3cd';
-    } else if (isBlocked) {
-      ctx.strokeStyle = '#342e28';
-    } else {
-      ctx.strokeStyle = '#424742';
-    }
+    ctx.strokeStyle = isBlocked ? '#342e28' : '#424742';
     ctx.lineWidth = this.pathWidth - 4;
     ctx.stroke();
 
-    // 4. Inner detail: flowing highlights, dry center groove, or blocked warning dashes
+    // 4. Inner dry bed detail or blocked warning dashes
     this.tracePath(ctx);
-    if (this.filled && !isBlocked) {
-      ctx.strokeStyle = 'rgba(204, 249, 255, 0.72)';
-      ctx.lineWidth = 3;
-      ctx.setLineDash([12, 12]);
-      ctx.lineDashOffset = -elapsed * 46;
-      ctx.stroke();
-      ctx.setLineDash([]);
-    } else if (isBlocked) {
+    if (isBlocked) {
       ctx.strokeStyle = 'rgba(186, 118, 92, 0.48)';
       ctx.lineWidth = 3;
       ctx.setLineDash([6, 8]);
@@ -196,14 +246,79 @@ export class ChannelSegment extends Sprite {
       ctx.setLineDash([]);
     }
 
-    // 5. Carved stone junction collars at branch/merge endpoints
+    // 5. Advancing water wave when open and reachable from source
+    if (!isBlocked && this.flowProgress > 0) {
+      this.drawWaterWave(ctx, elapsed);
+    }
+
+    // 6. Carved stone junction collars at branch/merge endpoints
     if (this.next.length > 1 || this.isJunction) {
       const endPt = this.points[this.points.length - 1];
-      drawJunctionNode(ctx, endPt.x, endPt.y, this.pathWidth * 0.56, isBlocked);
+      drawJunctionNode(ctx, endPt.x, endPt.y, this.pathWidth * 0.56, isBlocked, this.flowProgress >= 1);
     }
     if (this.isBranch) {
       const startPt = this.points[0];
-      drawJunctionNode(ctx, startPt.x, startPt.y, this.pathWidth * 0.52, isBlocked);
+      drawJunctionNode(ctx, startPt.x, startPt.y, this.pathWidth * 0.52, isBlocked, this.flowProgress > 0);
+    }
+  }
+
+  /**
+   * Renders the advancing turquoise stream and animated wave crests up to flowProgress.
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} elapsed
+   */
+  drawWaterWave(ctx, elapsed) {
+    const progress = Math.max(0, Math.min(1, this.flowProgress));
+    const tip = tracePartialPolyline(
+      ctx,
+      this.points,
+      this.segmentLengths,
+      this.totalLength,
+      progress
+    );
+    if (!tip) {
+      return;
+    }
+
+    // Base water ribbon
+    ctx.strokeStyle = '#2faec9';
+    ctx.lineWidth = this.pathWidth - 4;
+    ctx.stroke();
+
+    // Bright inner current ribbon with gentle width shimmer
+    const wavePulse = Math.sin(elapsed * 5.5) * 1.4;
+    tracePartialPolyline(
+      ctx,
+      this.points,
+      this.segmentLengths,
+      this.totalLength,
+      progress
+    );
+    ctx.strokeStyle = '#5ed8ec';
+    ctx.lineWidth = Math.max(4, this.pathWidth * 0.48 + wavePulse);
+    ctx.stroke();
+
+    // Animated flowing wave crests moving downstream
+    tracePartialPolyline(
+      ctx,
+      this.points,
+      this.segmentLengths,
+      this.totalLength,
+      progress
+    );
+    ctx.strokeStyle = 'rgba(220, 253, 255, 0.82)';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([10, 14]);
+    ctx.lineDashOffset = -elapsed * 58;
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Frothy advancing wavefront cap while flowing
+    if (progress < 1) {
+      ctx.fillStyle = 'rgba(232, 254, 255, 0.9)';
+      ctx.beginPath();
+      ctx.arc(tip.x, tip.y, this.pathWidth * 0.36 + wavePulse * 0.5, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 }
@@ -215,14 +330,19 @@ export class ChannelSegment extends Sprite {
  * @param {number} cy
  * @param {number} radius
  * @param {boolean} isBlocked
+ * @param {boolean} [hasWater=false]
  */
-function drawJunctionNode(ctx, cx, cy, radius, isBlocked) {
+function drawJunctionNode(ctx, cx, cy, radius, isBlocked, hasWater = false) {
   ctx.fillStyle = '#676b62';
   ctx.beginPath();
   ctx.arc(cx, cy, radius + 3, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.fillStyle = isBlocked ? '#3a332c' : '#4a524c';
+  ctx.fillStyle = hasWater && !isBlocked
+    ? '#37bdd6'
+    : isBlocked
+      ? '#3a332c'
+      : '#4a524c';
   ctx.beginPath();
   ctx.arc(cx, cy, radius - 2, 0, Math.PI * 2);
   ctx.fill();
