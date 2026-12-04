@@ -111,6 +111,7 @@ export const GameState = {
   popups: [],
   tutorial: null,
   restorationHoldTimer: 0,
+  outcomeLocked: false,
   input: null,
   setState,
   triggerScreenShake,
@@ -176,7 +177,9 @@ export function loadLevel(levelNumber, options = {}) {
   GameState.paused = false;
   GameState.popups = [];
   GameState.restorationHoldTimer = 0;
+  GameState.outcomeLocked = false;
   GameState.shake = { intensity: 0, duration: 0, timer: 0 };
+  sound.updateWaterTrickle(0, false);
   GameState.tutorial = levelDef.id === 1 ? createTutorialState() : null;
 
   GameState.water = createWaterSystem({
@@ -527,21 +530,30 @@ export function update(dt, input = GameState.input) {
   updateTutorial(GameState);
   updateScorePopups(GameState, scaledDt);
 
-  // Win or Lose transition checks
-  if (isSpringRestored(GameState) && GameState.water?.pool?.fillRatio >= 0.95) {
-    GameState.restorationHoldTimer += scaledDt;
-    if (GameState.restorationHoldTimer >= CONFIG.WATER.celebrationHoldSec) {
-      const hasNextLevel = GameState.currentLevel < LEVELS.length;
-      sound.playWinJingle();
-      setState(hasNextLevel ? GAME_STATES.LEVEL_COMPLETE : GAME_STATES.WIN);
+  // Win or Lose transition checks (single-outcome latch; restoration beats clock)
+  if (GameState.outcomeLocked) {
+    return;
+  }
+
+  if (isSpringRestored(GameState)) {
+    if (GameState.water?.pool?.fillRatio >= 0.95) {
+      GameState.restorationHoldTimer += scaledDt;
+      if (GameState.restorationHoldTimer >= CONFIG.WATER.celebrationHoldSec) {
+        GameState.outcomeLocked = true;
+        const hasNextLevel = GameState.currentLevel < LEVELS.length;
+        sound.playWinJingle();
+        setState(hasNextLevel ? GAME_STATES.LEVEL_COMPLETE : GAME_STATES.WIN);
+      }
     }
   } else {
     GameState.restorationHoldTimer = 0;
     if (GameState.playerCrushes >= GameState.maxPlayerCrushes) {
+      GameState.outcomeLocked = true;
       GameState.loseReason = 'Crushed too many times by shifting boulders and ice!';
       sound.playLoseJingle();
       setState(GAME_STATES.LOSE);
     } else if ((GameState.level?.timeLimit ?? 0) > 0 && GameState.timer <= 0) {
+      GameState.outcomeLocked = true;
       GameState.loseReason = 'Time ran out before the mountain spring was restored.';
       sound.playLoseJingle();
       setState(GAME_STATES.LOSE);

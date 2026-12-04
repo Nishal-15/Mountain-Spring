@@ -177,7 +177,49 @@ export function moveWithCollisions(entity, dx, dy, obstacles = []) {
     }
   }
 
+  // Depenetrate if entity started or ended overlapping a solid obstacle
+  depentrateEntity(entity, obstacles);
+
   return { hitX, hitY };
+}
+
+/**
+ * Separates an entity along the shortest axis if it overlaps any solid obstacle.
+ * Prevents the player from ever getting stuck inside walls or blockers.
+ * @param {object} entity - Entity with x, y, w, h, vx, vy.
+ * @param {Array<object>} [obstacles=[]] - Solid colliders.
+ */
+export function depentrateEntity(entity, obstacles = []) {
+  for (const obstacle of obstacles) {
+    if (!obstacle || obstacle.cleared || obstacle.clearing) {
+      continue;
+    }
+    if (!rectsOverlap(entity, obstacle)) {
+      continue;
+    }
+
+    const eb = toRect(entity);
+    const ob = toRect(obstacle);
+    const pushLeft = eb.right - ob.left;
+    const pushRight = ob.right - eb.left;
+    const pushUp = eb.bottom - ob.top;
+    const pushDown = ob.bottom - eb.top;
+    const minPush = Math.min(pushLeft, pushRight, pushUp, pushDown);
+
+    if (minPush === pushLeft) {
+      entity.x -= pushLeft;
+      if (entity.vx > 0) entity.vx = 0;
+    } else if (minPush === pushRight) {
+      entity.x += pushRight;
+      if (entity.vx < 0) entity.vx = 0;
+    } else if (minPush === pushUp) {
+      entity.y -= pushUp;
+      if (entity.vy > 0) entity.vy = 0;
+    } else {
+      entity.y += pushDown;
+      if (entity.vy < 0) entity.vy = 0;
+    }
+  }
 }
 
 /**

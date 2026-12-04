@@ -7,7 +7,11 @@
 
 import { Sprite } from './sprite.js';
 import { CONFIG } from './config.js';
-import { rectsOverlap, pointToPolylineDistance } from './collision.js';
+import {
+  rectsOverlap,
+  pointToPolylineDistance,
+  depentrateEntity,
+} from './collision.js';
 import { CHANNEL_STATES, evaluateChannelGraph } from './channel.js';
 import { applyReclogPenalty, spawnFloatingPopup } from './scoring.js';
 import { sound } from './audio.js';
@@ -60,6 +64,7 @@ export class Blocker extends Sprite {
 
     this.cleared = Boolean(config.cleared);
     this.clearing = false;
+    this.clearAwarded = false;
     this.clearProgress = 0;
     this.clearDuration =
       config.clearDuration ?? CONFIG.CLEAR_TIMES[this.type] ?? 0.45;
@@ -107,7 +112,7 @@ export class Blocker extends Sprite {
    * @returns {{ hit: boolean, startedClear: boolean, points: number }}
    */
   interact(player = null) {
-    if (this.cleared || this.clearing) {
+    if (this.cleared || this.clearing || this.clearAwarded) {
       return { hit: false, startedClear: false, points: 0 };
     }
 
@@ -132,6 +137,7 @@ export class Blocker extends Sprite {
     this.spawnBurstParticles(isFinalClear ? 16 : 6, isFinalClear);
 
     if (isFinalClear) {
+      this.clearAwarded = true;
       this.clearing = true;
       this.clearProgress = 0;
       return { hit: true, startedClear: true, points };
@@ -831,6 +837,12 @@ export class MovingBlocker extends Blocker {
         player.y += overlapTop < overlapBottom ? -overlapTop : overlapBottom;
         player.vy = 0;
       }
+
+      // Keep player clear of walls and other solid blockers after push-out
+      depentrateEntity(player, [
+        ...(gameState?.walls ?? []),
+        ...(gameState?.blockers ?? []).filter((b) => b !== this),
+      ]);
 
       if (typeof player.clampToBounds === 'function') {
         player.clampToBounds(gameState?.level?.playBounds);

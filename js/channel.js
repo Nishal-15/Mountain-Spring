@@ -427,6 +427,13 @@ export function evaluateChannelGraph(segments) {
     }
   }
 
+  for (const seg of segments) {
+    if (!seg.reachable || seg.isBlocked()) {
+      seg.flowProgress = 0;
+      seg.filled = false;
+    }
+  }
+
   return { reachableIds, reachesPool, openCount, blockedCount };
 }
 
