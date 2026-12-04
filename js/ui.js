@@ -44,6 +44,114 @@ function formatCountdown(seconds) {
 }
 
 /**
+ * Returns interactive button rectangles for the current GameState view.
+ * @param {object} GameState - Central GameState object.
+ * @returns {Array<{ id: string, label: string, x: number, y: number, w: number, h: number, primary?: boolean }>}
+ */
+export function getUIButtons(GameState) {
+  const { STATES, state, width, height } = GameState;
+  const buttons = [];
+
+  if (state === STATES.PLAYING) {
+    buttons.push({
+      id: 'restart',
+      label: 'Restart',
+      x: 856,
+      y: 12,
+      w: 88,
+      h: 42,
+      primary: false,
+    });
+  }
+
+  if (state === STATES.LEVEL_COMPLETE) {
+    const btnY = height * 0.5 + 104;
+    buttons.push(
+      {
+        id: 'restart',
+        label: 'Restart Level',
+        x: width * 0.5 - 172,
+        y: btnY,
+        w: 156,
+        h: 38,
+        primary: false,
+      },
+      {
+        id: 'nextLevel',
+        label: 'Next Level →',
+        x: width * 0.5 + 16,
+        y: btnY,
+        w: 156,
+        h: 38,
+        primary: true,
+      }
+    );
+  } else if (state === STATES.WIN) {
+    const btnY = height * 0.5 + 104;
+    buttons.push(
+      {
+        id: 'restart',
+        label: 'Replay Level',
+        x: width * 0.5 - 172,
+        y: btnY,
+        w: 156,
+        h: 38,
+        primary: false,
+      },
+      {
+        id: 'playAgain',
+        label: 'Play From Lv.1',
+        x: width * 0.5 + 16,
+        y: btnY,
+        w: 156,
+        h: 38,
+        primary: true,
+      }
+    );
+  } else if (state === STATES.LOSE) {
+    const btnY = height * 0.5 + 104;
+    buttons.push(
+      {
+        id: 'menu',
+        label: 'Main Menu',
+        x: width * 0.5 - 172,
+        y: btnY,
+        w: 156,
+        h: 38,
+        primary: false,
+      },
+      {
+        id: 'restart',
+        label: 'Restart Level',
+        x: width * 0.5 + 16,
+        y: btnY,
+        w: 156,
+        h: 38,
+        primary: true,
+      }
+    );
+  }
+
+  return buttons;
+}
+
+/**
+ * Hit-tests mouse coordinates against active UI buttons.
+ * @param {object} GameState - Central GameState object.
+ * @param {number} mx - Scaled canvas X coordinate.
+ * @param {number} my - Scaled canvas Y coordinate.
+ * @returns {object|null} Matching button descriptor or null.
+ */
+export function hitTestUIButton(GameState, mx, my) {
+  for (const btn of getUIButtons(GameState)) {
+    if (mx >= btn.x && mx <= btn.x + btn.w && my >= btn.y && my <= btn.y + btn.h) {
+      return btn;
+    }
+  }
+  return null;
+}
+
+/**
  * Renders active UI layers based on GameState.state.
  * @param {CanvasRenderingContext2D} ctx - Canvas 2D rendering context.
  * @param {object} GameState - Central GameState object.
@@ -79,8 +187,8 @@ export function renderUI(ctx, GameState) {
       renderStateBanner(
         ctx,
         GameState,
-        `LEVEL ${GameState.currentLevel} COMPLETE`,
-        `Spring Restored!  •  Press ENTER or Click for Level ${GameState.currentLevel + 1}`,
+        `LEVEL ${GameState.currentLevel} RESTORED!`,
+        `Spring flowing cleanly  •  Blockages Cleared: ${GameState.blockagesCleared}`,
         '#7ef0a6',
         true
       );
@@ -89,8 +197,8 @@ export function renderUI(ctx, GameState) {
       renderStateBanner(
         ctx,
         GameState,
-        'SPRING RESTORED — YOU WIN',
-        `Blockages Cleared: ${GameState.blockagesCleared}  •  Spring Restored!`,
+        'SPRING RESTORED — YOU WIN!',
+        `All levels complete  •  Blockages Cleared: ${GameState.blockagesCleared}`,
         '#7ef0a6',
         true
       );
@@ -99,8 +207,8 @@ export function renderUI(ctx, GameState) {
       renderStateBanner(
         ctx,
         GameState,
-        'SPRING DRIED — GAME OVER',
-        `Level ${GameState.currentLevel}  •  Press R to Restart`,
+        'SPRING LOST — TRY AGAIN',
+        GameState.loseReason || 'Time ran out before the spring was restored.',
         '#ff9b85',
         true
       );
@@ -118,7 +226,7 @@ export function renderUI(ctx, GameState) {
 }
 
 /**
- * Renders the top gameplay HUD: level, score, blockages cleared, flow bar, and timer.
+ * Renders the top gameplay HUD: level, score, blockages cleared, flow bar, timer, and Restart button.
  * @param {CanvasRenderingContext2D} ctx
  * @param {object} GameState
  */
@@ -145,7 +253,7 @@ function renderHUD(ctx, GameState) {
   ctx.save();
 
   // 1. Level pill
-  drawPill(16, 126);
+  drawPill(16, 112);
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.font = '600 10px "Segoe UI", system-ui, sans-serif';
@@ -156,26 +264,26 @@ function renderHUD(ctx, GameState) {
   ctx.fillText(`Level ${GameState.currentLevel}`, 28, hudY + 29);
 
   // 2. Score pill
-  drawPill(154, 130);
+  drawPill(138, 114);
   ctx.font = '600 10px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = '#9fe2e8';
-  ctx.fillText('SCORE', 166, hudY + 13);
+  ctx.fillText('SCORE', 150, hudY + 13);
   ctx.font = '700 16px Consolas, "Courier New", monospace';
   ctx.fillStyle = '#ffd166';
-  ctx.fillText(String(GameState.score).padStart(4, '0'), 166, hudY + 29);
+  ctx.fillText(String(GameState.score).padStart(4, '0'), 150, hudY + 29);
 
   // 3. Blockages-cleared counter pill
-  drawPill(296, 152);
+  drawPill(262, 124);
   ctx.font = '600 10px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = '#9fe2e8';
-  ctx.fillText('CLEARED', 308, hudY + 13);
+  ctx.fillText('CLEARED', 274, hudY + 13);
   ctx.font = '700 16px Consolas, "Courier New", monospace';
   ctx.fillStyle = '#7ef0a6';
-  ctx.fillText(`${GameState.blockagesCleared}/${totalBlockers}`, 308, hudY + 29);
+  ctx.fillText(`${GameState.blockagesCleared}/${totalBlockers}`, 274, hudY + 29);
 
   // 4. Flow-progress bar pill
-  const flowX = 460;
-  const flowW = 290;
+  const flowX = 396;
+  const flowW = 264;
   drawPill(flowX, flowW);
   ctx.font = '600 10px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = '#9fe2e8';
@@ -215,8 +323,8 @@ function renderHUD(ctx, GameState) {
   }
 
   // 5. Timer pill (neutral in Level 1, countdown in Level 2)
-  const timerX = 762;
-  const timerW = 182;
+  const timerX = 670;
+  const timerW = 176;
   drawPill(timerX, timerW);
   ctx.textAlign = 'left';
   ctx.font = '600 10px "Segoe UI", system-ui, sans-serif';
@@ -230,11 +338,55 @@ function renderHUD(ctx, GameState) {
       remaining <= 10 ? '#ff7b7b' : remaining <= 20 ? '#ffd166' : '#f2faf6';
     ctx.fillText(formatCountdown(remaining), timerX + 14, hudY + 29);
   } else {
-    ctx.font = '600 13px "Segoe UI", system-ui, sans-serif';
+    ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
     ctx.fillStyle = '#a8dcd2';
     ctx.fillText('Training (No Limit)', timerX + 14, hudY + 29);
   }
 
+  // 6. Clickable Restart button in HUD during PLAYING
+  if (GameState.state === GameState.STATES.PLAYING) {
+    const restartBtn = getUIButtons(GameState).find((b) => b.id === 'restart');
+    if (restartBtn) {
+      drawCanvasButton(ctx, GameState, restartBtn);
+    }
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Draws a clickable canvas button with hover highlight.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {object} GameState
+ * @param {object} btn
+ */
+function drawCanvasButton(ctx, GameState, btn) {
+  const mouse = GameState.input?.mouse;
+  const hovered =
+    mouse &&
+    mouse.x >= btn.x &&
+    mouse.x <= btn.x + btn.w &&
+    mouse.y >= btn.y &&
+    mouse.y <= btn.y + btn.h;
+
+  ctx.save();
+  traceRoundedRect(ctx, btn.x, btn.y, btn.w, btn.h, 9);
+  if (btn.primary) {
+    ctx.fillStyle = hovered ? '#42cfa0' : '#2ea982';
+    ctx.strokeStyle = '#b9f7de';
+  } else {
+    ctx.fillStyle = hovered ? 'rgba(34, 62, 60, 0.95)' : 'rgba(18, 36, 35, 0.9)';
+    ctx.strokeStyle = hovered ? '#9fe2e8' : 'rgba(167, 224, 214, 0.45)';
+  }
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
+  ctx.fillStyle = btn.primary ? '#0b221a' : '#eaf7f1';
+  ctx.fillText(btn.label, btn.x + btn.w * 0.5, btn.y + btn.h * 0.5);
   ctx.restore();
 }
 
@@ -315,7 +467,7 @@ function renderStateBanner(
   const centerX = GameState.width / 2;
   const centerY = GameState.height * (showBreakdown ? 0.5 : 0.48);
   const cardWidth = 480;
-  const cardHeight = showBreakdown ? 248 : 128;
+  const cardHeight = showBreakdown ? 304 : 128;
   const cardTop = centerY - cardHeight / 2;
 
   ctx.save();
@@ -401,6 +553,10 @@ function renderStateBanner(
     ctx.font = '700 17px Consolas, "Courier New", monospace';
     ctx.fillStyle = '#ffd166';
     ctx.fillText(String(GameState.score), rightX, rowY + 14);
+
+    for (const btn of getUIButtons(GameState)) {
+      drawCanvasButton(ctx, GameState, btn);
+    }
   }
 
   ctx.restore();

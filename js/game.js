@@ -31,7 +31,7 @@ import {
 } from './scoring.js';
 import { createTutorialState, updateTutorial } from './tutorial.js';
 import { drawMountainScene } from './scene.js';
-import { renderUI } from './ui.js';
+import { renderUI, hitTestUIButton } from './ui.js';
 
 export const CANVAS_WIDTH = 960;
 export const CANVAS_HEIGHT = 540;
@@ -83,6 +83,9 @@ export const GameState = {
   blockagesCleared: 0,
   totalBlockages: 0,
   springFlowStatus: SPRING_FLOW_STATUS.BLOCKED,
+  loseReason: '',
+  playerCrushes: 0,
+  maxPlayerCrushes: 3,
 
   // Timing & debug diagnostics
   elapsedTime: 0,
@@ -158,6 +161,8 @@ export function loadLevel(levelNumber, options = {}) {
   GameState.levelElapsed = 0;
   GameState.blockagesCleared = 0;
   GameState.springFlowStatus = SPRING_FLOW_STATUS.BLOCKED;
+  GameState.loseReason = '';
+  GameState.playerCrushes = 0;
   GameState.elapsedTime = 0;
   GameState.paused = false;
   GameState.popups = [];
@@ -226,11 +231,20 @@ export function handleGlobalInput(input) {
     return;
   }
 
+  const mouseClicked = input.wasMouseJustPressed(0);
+  if (mouseClicked && input.mouse) {
+    const clickedBtn = hitTestUIButton(GameState, input.mouse.x, input.mouse.y);
+    if (clickedBtn) {
+      executeUIButtonAction(clickedBtn.id);
+      return;
+    }
+  }
+
   // Allow starting from MENU or advancing from LEVEL_COMPLETE via Enter, Space, or Click
   const confirmPressed =
     input.wasKeyJustPressed('Enter') ||
     input.wasActionJustPressed('interact') ||
-    input.wasMouseJustPressed(0);
+    mouseClicked;
 
   if (GameState.state === GAME_STATES.MENU && confirmPressed) {
     setState(GAME_STATES.PLAYING);
@@ -238,13 +252,15 @@ export function handleGlobalInput(input) {
   }
 
   if (GameState.state === GAME_STATES.LEVEL_COMPLETE && confirmPressed) {
-    const nextLevel = GameState.currentLevel + 1;
-    if (nextLevel <= LEVELS.length) {
-      loadLevel(nextLevel, { preserveScore: true });
-      setState(GAME_STATES.PLAYING);
-    } else {
-      setState(GAME_STATES.WIN);
-    }
+    executeUIButtonAction('nextLevel');
+    return;
+  }
+
+  if (
+    (GameState.state === GAME_STATES.WIN || GameState.state === GAME_STATES.LOSE) &&
+    input.wasKeyJustPressed('Enter')
+  ) {
+    executeUIButtonAction(GameState.state === GAME_STATES.WIN ? 'playAgain' : 'restart');
     return;
   }
 
@@ -262,6 +278,30 @@ export function handleGlobalInput(input) {
 
   if (input.wasActionJustPressed('toggleHitboxes')) {
     toggleHitboxes();
+  }
+}
+
+/**
+ * Executes an interactive canvas button action by ID.
+ * @param {string} actionId
+ */
+function executeUIButtonAction(actionId) {
+  if (actionId === 'restart') {
+    restartGame();
+  } else if (actionId === 'nextLevel') {
+    const nextLevel = GameState.currentLevel + 1;
+    if (nextLevel <= LEVELS.length) {
+      loadLevel(nextLevel, { preserveScore: true });
+      setState(GAME_STATES.PLAYING);
+    } else {
+      setState(GAME_STATES.WIN);
+    }
+  } else if (actionId === 'playAgain') {
+    loadLevel(1);
+    setState(GAME_STATES.PLAYING);
+  } else if (actionId === 'menu') {
+    loadLevel(1);
+    setState(GAME_STATES.MENU);
   }
 }
 
@@ -365,7 +405,11 @@ export function update(dt, input = GameState.input) {
     }
   } else {
     GameState.restorationHoldTimer = 0;
-    if ((GameState.level?.timeLimit ?? 0) > 0 && GameState.timer <= 0) {
+    if (GameState.playerCrushes >= GameState.maxPlayerCrushes) {
+      GameState.loseReason = 'Crushed too many times by shifting boulders and ice!';
+      setState(GAME_STATES.LOSE);
+    } else if ((GameState.level?.timeLimit ?? 0) > 0 && GameState.timer <= 0) {
+      GameState.loseReason = 'Time ran out before the mountain spring was restored.';
       setState(GAME_STATES.LOSE);
     }
   }
