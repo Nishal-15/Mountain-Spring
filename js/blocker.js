@@ -6,6 +6,9 @@
  */
 
 import { Sprite } from './sprite.js';
+import { rectsOverlap, pointToPolylineDistance } from './collision.js';
+import { CHANNEL_STATES, evaluateChannelGraph } from './channel.js';
+import { applyReclogPenalty } from './scoring.js';
 
 export const BLOCKER_TYPES = Object.freeze({
   ROCK: 'ROCK',
@@ -69,6 +72,7 @@ export class Blocker extends Sprite {
     this.pushDirX = 0;
     this.pushDirY = -1;
     this.shakeTimer = 0;
+    this.rotation = 0;
     this.alpha = 1;
     this.particles = [];
     this.popups = [];
@@ -282,6 +286,14 @@ export class Blocker extends Sprite {
     ctx.save();
     ctx.globalAlpha = Math.max(0, this.alpha);
     ctx.translate(this.animOffsetX + shakeX, this.animOffsetY);
+
+    if (this.rotation !== 0) {
+      const rcx = this.x + this.w * 0.5;
+      const rcy = this.y + this.h * 0.5;
+      ctx.translate(rcx, rcy);
+      ctx.rotate(this.rotation);
+      ctx.translate(-rcx, -rcy);
+    }
 
     if (this.clearing && this.type === BLOCKER_TYPES.MUD) {
       const scaleY = Math.max(0.15, 1 - this.clearProgress * 0.85);
@@ -644,19 +656,219 @@ export class Blocker extends Sprite {
   }
 }
 
+/**
+ * Predictable waypoint-driven moving obstacle supporting rolling rocks,
+ * drifting logs, and sliding ice with channel/player collision and telegraphs.
+ */
+export class MovingBlocker extends Blocker {
+  constructor(config = {}) {
+    super({ ...config, moving: true });
+
+    this.behavior = config.behavior ?? 'rolling_rock';
+    this.waypoints =
+      Array.isArray(config.waypoints) && config.waypoints.length >= 2
+        ? config.waypoints.map((pt) => ({ x: pt.x, y: pt.y }))
+        : [
+            { x: this.x, y: this.y },
+            {
+              x: this.x + (config.motion?.axis === 'x' ? config.motion.amplitude ?? 40 : 0),
+              y: this.y + (config.motion?.axis === 'y' ? config.motion.amplitude ?? 32 : 0),
+            },
+          ];
+
+    this.speed = config.speed ?? config.motion?.speed ?? 48;
+    this.pingPong = config.pingPong !== false;
+    this.waypointIndex = 1;
+    this.waypointDir = 1;
+    this.stoppedAtEnd = false;
+
+    this.telegraphing = false;
+    this.telegraphTarget = null;
+    this.telegraphPulse = 0;
+  }
+
+  /**
+   * Advances along configured waypoints, checks warning telegraphs,
+   * and resolves sprite collisions with channels and the player.
+   * @param {number} dt - Delta time in seconds.
+   * @param {object} gameState - Central GameState object.
+   */
+  updateMoving(dt, gameState) {
+    if (!this.isBlocking()) {
+      this.telegraphing = false;
+      this.telegraphTarget = null;
+      return;
+    }
+
+    if (!this.stoppedAtEnd && this.waypoints.length >= 2) {
+      const target = this.waypoints[this.waypointIndex];
+      const dx = target.x - this.x;
+      const dy = target.y - this.y;
+      const dist = Math.hypot(dx, dy);
+      const step = this.speed * dt;
+
+      if (dist <= step || dist < 0.5) {
+        this.x = target.x;
+        this.y = target.y;
+        this.advanceWaypoint();
+      } else {
+        const vx = (dx / dist) * step;
+        const vy = (dy / dist) * step;
+        this.x += vx;
+        this.y += vy;
+
+        if (this.behavior === 'rolling_rock') {
+          this.rotation += (vx + vy) * 0.04;
+        }
+      }
+    }
+
+    if (this.behavior === 'drifting_log') {
+      this.animOffsetY = Math.sin((gameState?.elapsedTime ?? 0) * 3.5) * 2.5;
+    }
+
+    this.updateTelegraphAndCollisions(dt, gameState);
+  }
+
+  /**
+   * Advances to the next waypoint in ping-pong or stop-at-end mode.
+   */
+  advanceWaypoint() {
+    const nextIdx = this.waypointIndex + this.waypointDir;
+    if (nextIdx >= this.waypoints.length || nextIdx < 0) {
+      if (this.pingPong) {
+        this.waypointDir *= -1;
+        this.waypointIndex += this.waypointDir;
+      } else {
+        this.stoppedAtEnd = true;
+      }
+    } else {
+      this.waypointIndex = nextIdx;
+    }
+  }
+
+  /**
+   * Checks proximity telegraph before hitting an OPEN channel, re-blocks
+   * overlapped OPEN channels, and pushes the player out on sprite overlap.
+   * @param {number} dt
+   * @param {object} gameState
+   */
+  updateTelegraphAndCollisions(dt, gameState) {
+    const channels = gameState?.channels ?? [];
+    const targetChannel = this.channelId
+      ? channels.find((ch) => ch.id === this.channelId)
+      : null;
+
+    const bcx = this.x + this.w * 0.5;
+    const bcy = this.y + this.h * 0.5;
+    const hitRadius = (ch) =>
+      (ch.pathWidth ?? 24) * 0.5 + Math.min(this.w, this.h) * 0.42;
+
+    const touchesChannel = (ch) =>
+      rectsOverlap(this, ch) &&
+      pointToPolylineDistance(bcx, bcy, ch.points) <= hitRadius(ch);
+
+    this.telegraphing = false;
+    this.telegraphTarget = null;
+
+    // 1. Warning telegraph before hitting an OPEN channel
+    if (targetChannel && targetChannel.isOpen()) {
+      const dist = pointToPolylineDistance(bcx, bcy, targetChannel.points);
+      const hitDist = hitRadius(targetChannel);
+      if (dist > hitDist && dist <= hitDist + 46) {
+        this.telegraphing = true;
+        this.telegraphTarget = targetChannel;
+        this.telegraphPulse += dt * 10;
+        this.shakeTimer = Math.max(this.shakeTimer, 0.05);
+      }
+    }
+
+    // 2. Channel sprite collision: re-block any overlapped OPEN channel
+    for (const ch of channels) {
+      if (this.channelId && ch.id !== this.channelId) {
+        continue;
+      }
+      if (ch.isOpen() && touchesChannel(ch)) {
+        ch.setStatus(CHANNEL_STATES.BLOCKED);
+        applyReclogPenalty(gameState, this);
+        evaluateChannelGraph(channels);
+      }
+    }
+
+    // 3. Player sprite collision: push player smoothly out of moving blocker
+    const player = gameState?.player;
+    if (player && rectsOverlap(this, player)) {
+      const pb = player.getBounds();
+      const bb = this.getBounds();
+      const overlapLeft = pb.right - bb.left;
+      const overlapRight = bb.right - pb.left;
+      const overlapTop = pb.bottom - bb.top;
+      const overlapBottom = bb.bottom - pb.top;
+      const minX = Math.min(overlapLeft, overlapRight);
+      const minY = Math.min(overlapTop, overlapBottom);
+
+      if (minX < minY) {
+        player.x += overlapLeft < overlapRight ? -overlapLeft : overlapRight;
+        player.vx = 0;
+      } else {
+        player.y += overlapTop < overlapBottom ? -overlapTop : overlapBottom;
+        player.vy = 0;
+      }
+
+      if (typeof player.clampToBounds === 'function') {
+        player.clampToBounds(gameState?.level?.playBounds);
+      }
+    }
+  }
+
+  /**
+   * Draws warning shadow on the threatened channel before rendering the blocker.
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {object|null} [state=null]
+   */
+  drawProcedural(ctx, state = null) {
+    if (this.telegraphing && this.telegraphTarget) {
+      const tb = this.telegraphTarget.getBounds();
+      const pulse = 0.35 + 0.35 * Math.sin(this.telegraphPulse);
+      ctx.save();
+      ctx.fillStyle = `rgba(255, 107, 107, ${pulse.toFixed(2)})`;
+      ctx.strokeStyle = '#ffd166';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 4]);
+      ctx.fillRect(this.x - 2, tb.y + 4, this.w + 4, Math.max(18, tb.h - 8));
+      ctx.strokeRect(this.x - 2, tb.y + 4, this.w + 4, Math.max(18, tb.h - 8));
+      ctx.restore();
+    }
+
+    super.drawProcedural(ctx, state);
+
+    if (this.telegraphing) {
+      ctx.save();
+      ctx.fillStyle = '#ffd166';
+      ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('!', this.x + this.w * 0.5, this.y - 6);
+      ctx.restore();
+    }
+  }
+}
+
 export { Blocker as BlockerSprite };
 
 /**
- * Factory creating a Blocker instance.
- * @param {object} [config={}] - Blocker position, size, and type ('ROCK'|'LOG'|'MUD'|'ICE').
+ * Factory creating a Blocker or MovingBlocker instance.
+ * @param {object} [config={}] - Blocker position, size, type, and optional waypoints.
  * @returns {Blocker}
  */
 export function createBlocker(config = {}) {
+  if (config.moving || Array.isArray(config.waypoints)) {
+    return new MovingBlocker(config);
+  }
   return new Blocker(config);
 }
 
 /**
- * Updates blocker clear animation, particles, and optional Level 2 movement.
+ * Updates blocker clear animation, particles, and MovingBlocker patterns.
  * @param {Blocker} blocker - Blocker instance.
  * @param {number} dt - Delta time in seconds.
  * @param {object} gameState - Central GameState object.
@@ -665,7 +877,9 @@ export function updateBlocker(blocker, dt, gameState) {
   if (!blocker) {
     return;
   }
-  void gameState;
+  if (typeof blocker.updateMoving === 'function') {
+    blocker.updateMoving(dt, gameState);
+  }
   blocker.updateAnimation(dt);
 }
 

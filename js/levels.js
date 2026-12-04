@@ -146,7 +146,7 @@ export const LEVELS = [
       },
       {
         id: 'l2-south',
-        status: 'BLOCKED',
+        status: 'OPEN',
         pathWidth: 22,
         points: [
           { x: 256, y: 396 },
@@ -172,33 +172,54 @@ export const LEVELS = [
       {
         id: 'l2-log-drift',
         type: 'LOG',
+        behavior: 'drifting_log',
         channelId: 'l2-north',
-        x: 396,
+        x: 344,
         y: 326,
         w: 76,
         h: 36,
         moving: true,
-        motion: { axis: 'x', amplitude: 42, speed: 1.7, phase: 0.4 },
+        speed: 58,
+        pingPong: true,
+        waypoints: [
+          { x: 344, y: 326 },
+          { x: 468, y: 326 },
+        ],
       },
       {
         id: 'l2-rock-patrol',
         type: 'ROCK',
+        behavior: 'rolling_rock',
         channelId: 'l2-mid',
         x: 406,
-        y: 382,
+        y: 318,
         w: 52,
         h: 44,
         moving: true,
-        motion: { axis: 'y', amplitude: 32, speed: 2.0, phase: 0 },
+        speed: 54,
+        pingPong: true,
+        waypoints: [
+          { x: 406, y: 318 },
+          { x: 406, y: 384 },
+        ],
       },
       {
-        id: 'l2-mud-south',
-        type: 'MUD',
+        id: 'l2-ice-slider',
+        type: 'ICE',
+        behavior: 'sliding_ice',
         channelId: 'l2-south',
-        x: 410,
-        y: 448,
-        w: 58,
-        h: 40,
+        x: 412,
+        y: 312,
+        w: 54,
+        h: 46,
+        maxHits: 3,
+        moving: true,
+        speed: 32,
+        pingPong: false,
+        waypoints: [
+          { x: 412, y: 312 },
+          { x: 412, y: 448 },
+        ],
       },
       {
         id: 'l2-ice-outlet',
@@ -240,6 +261,9 @@ export function getLevelDefinition(index) {
     blockers: level.blockers.map((blocker) => ({
       ...blocker,
       motion: blocker.motion ? { ...blocker.motion } : null,
+      waypoints: Array.isArray(blocker.waypoints)
+        ? blocker.waypoints.map((pt) => ({ ...pt }))
+        : undefined,
     })),
   };
 }

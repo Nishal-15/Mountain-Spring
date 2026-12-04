@@ -85,6 +85,42 @@ export function playerNearBlocker(player, blocker, padding = 24) {
 }
 
 /**
+ * Computes shortest Euclidean distance from a point to a polyline's segments.
+ * @param {number} px - Point X.
+ * @param {number} py - Point Y.
+ * @param {Array<{ x: number, y: number }>} points - Polyline vertices.
+ * @returns {number} Shortest distance in pixels.
+ */
+export function pointToPolylineDistance(px, py, points) {
+  if (!Array.isArray(points) || points.length === 0) {
+    return Infinity;
+  }
+  if (points.length === 1) {
+    return Math.hypot(px - points[0].x, py - points[0].y);
+  }
+
+  let minDist = Infinity;
+  for (let i = 1; i < points.length; i++) {
+    const ax = points[i - 1].x;
+    const ay = points[i - 1].y;
+    const bx = points[i].x;
+    const by = points[i].y;
+    const abx = bx - ax;
+    const aby = by - ay;
+    const lenSq = abx * abx + aby * aby;
+    const t =
+      lenSq > 0
+        ? Math.max(0, Math.min(1, ((px - ax) * abx + (py - ay) * aby) / lenSq))
+        : 0;
+    const dist = Math.hypot(px - (ax + t * abx), py - (ay + t * aby));
+    if (dist < minDist) {
+      minDist = dist;
+    }
+  }
+  return minDist;
+}
+
+/**
  * Moves an entity by (dx, dy) with axis-separated AABB collision resolution
  * against solid wall and rock/blocker obstacles.
  * @param {object} entity - Movable entity with x, y, w, h, vx, vy.
