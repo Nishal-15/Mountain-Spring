@@ -141,8 +141,8 @@ function renderMenuCard(ctx, GameState) {
   ctx.fillText('G0491  •  2D NATURE PUZZLE', centerX, centerY + 26);
 
   ctx.font = '500 13px "Segoe UI", system-ui, sans-serif';
-  ctx.fillStyle = 'rgba(227, 241, 234, 0.8)';
-  ctx.fillText(`State: ${GameState.state}  •  Level ${GameState.currentLevel}`, centerX, centerY + 50);
+  ctx.fillStyle = 'rgba(227, 241, 234, 0.85)';
+  ctx.fillText('Press ENTER, SPACE, or Click to Play', centerX, centerY + 50);
 
   ctx.restore();
 }

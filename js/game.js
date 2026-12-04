@@ -188,6 +188,17 @@ export function handleGlobalInput(input) {
     return;
   }
 
+  // Allow starting from MENU via Enter, Space, or canvas click
+  if (
+    GameState.state === GAME_STATES.MENU &&
+    (input.wasKeyJustPressed('Enter') ||
+      input.wasActionJustPressed('interact') ||
+      input.wasMouseJustPressed(0))
+  ) {
+    setState(GAME_STATES.PLAYING);
+    return;
+  }
+
   if (input.wasActionJustPressed('pause')) {
     togglePause();
   }
