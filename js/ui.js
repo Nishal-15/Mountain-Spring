@@ -74,8 +74,9 @@ export function renderUI(ctx, GameState) {
         ctx,
         GameState,
         `LEVEL ${GameState.currentLevel} COMPLETE`,
-        `Score: ${GameState.score}  •  Flow: ${GameState.springFlowStatus}`,
-        '#7ef0a6'
+        `Flow: ${GameState.springFlowStatus}  •  Blockages Cleared: ${GameState.blockagesCleared}`,
+        '#7ef0a6',
+        true
       );
       break;
     case STATES.WIN:
@@ -83,8 +84,9 @@ export function renderUI(ctx, GameState) {
         ctx,
         GameState,
         'SPRING RESTORED — YOU WIN',
-        `Final Score: ${GameState.score}  •  Blockages Cleared: ${GameState.blockagesCleared}`,
-        '#7ef0a6'
+        `Blockages Cleared: ${GameState.blockagesCleared}  •  Spring Restored!`,
+        '#7ef0a6',
+        true
       );
       break;
     case STATES.LOSE:
@@ -92,8 +94,9 @@ export function renderUI(ctx, GameState) {
         ctx,
         GameState,
         'SPRING DRIED — GAME OVER',
-        `Level ${GameState.currentLevel}  •  Score: ${GameState.score}`,
-        '#ff9b85'
+        `Level ${GameState.currentLevel}  •  Press R to Restart`,
+        '#ff9b85',
+        true
       );
       break;
     case STATES.PLAYING:
@@ -286,33 +289,43 @@ function renderMenuCard(ctx, GameState) {
 }
 
 /**
- * Draws a centered state banner for TUTORIAL, LEVEL_COMPLETE, WIN, and LOSE states.
+ * Draws a centered state banner for TUTORIAL, LEVEL_COMPLETE, WIN, and LOSE states,
+ * with an optional detailed score breakdown panel.
  * @param {CanvasRenderingContext2D} ctx - Canvas 2D rendering context.
  * @param {object} GameState - Central GameState object.
  * @param {string} title - Primary state heading.
  * @param {string} subtitle - Supporting detail line.
  * @param {string} accentColor - Accent border and heading tint.
+ * @param {boolean} [showBreakdown=false] - Whether to draw final score breakdown rows.
  */
-function renderStateBanner(ctx, GameState, title, subtitle, accentColor) {
+function renderStateBanner(
+  ctx,
+  GameState,
+  title,
+  subtitle,
+  accentColor,
+  showBreakdown = false
+) {
   const centerX = GameState.width / 2;
-  const centerY = GameState.height * 0.48;
+  const centerY = GameState.height * (showBreakdown ? 0.5 : 0.48);
   const cardWidth = 480;
-  const cardHeight = 128;
+  const cardHeight = showBreakdown ? 248 : 128;
+  const cardTop = centerY - cardHeight / 2;
 
   ctx.save();
 
-  ctx.fillStyle = 'rgba(11, 24, 23, 0.34)';
+  ctx.fillStyle = 'rgba(11, 24, 23, 0.42)';
   ctx.fillRect(0, 0, GameState.width, GameState.height);
 
   traceRoundedRect(
     ctx,
     centerX - cardWidth / 2,
-    centerY - cardHeight / 2,
+    cardTop,
     cardWidth,
     cardHeight,
     14
   );
-  ctx.fillStyle = 'rgba(14, 29, 28, 0.88)';
+  ctx.fillStyle = 'rgba(14, 29, 28, 0.9)';
   ctx.fill();
   ctx.lineWidth = 2;
   ctx.strokeStyle = accentColor;
@@ -323,11 +336,66 @@ function renderStateBanner(ctx, GameState, title, subtitle, accentColor) {
 
   ctx.font = '700 28px Georgia, "Times New Roman", serif';
   ctx.fillStyle = accentColor;
-  ctx.fillText(title, centerX, centerY - 16);
+  ctx.fillText(title, centerX, cardTop + 36);
 
   ctx.font = '500 14px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = '#e3f1ea';
-  ctx.fillText(subtitle, centerX, centerY + 20);
+  ctx.fillText(subtitle, centerX, cardTop + 68);
+
+  if (showBreakdown) {
+    const bd = GameState.scoreBreakdown ?? {
+      clearedPoints: 0,
+      efficiencyBonus: 0,
+      fastBonus: 0,
+      reclogPenalty: 0,
+    };
+
+    const rows = [
+      { label: 'Blockers Cleared', value: `+${bd.clearedPoints}`, color: '#7ef0a6' },
+      { label: 'Efficient Order Bonus', value: `+${bd.efficiencyBonus}`, color: '#ffd166' },
+      { label: 'Fast Restoration Bonus', value: `+${bd.fastBonus}`, color: '#ffd166' },
+      {
+        label: 'Re-clog Penalty',
+        value: bd.reclogPenalty > 0 ? `-${bd.reclogPenalty}` : '0',
+        color: bd.reclogPenalty > 0 ? '#ff7b7b' : '#9fb8b0',
+      },
+    ];
+
+    const leftX = centerX - 180;
+    const rightX = centerX + 180;
+    let rowY = cardTop + 104;
+
+    ctx.font = '500 13px "Segoe UI", system-ui, sans-serif';
+    for (const row of rows) {
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#cde6df';
+      ctx.fillText(row.label, leftX, rowY);
+
+      ctx.textAlign = 'right';
+      ctx.font = '700 13px Consolas, "Courier New", monospace';
+      ctx.fillStyle = row.color;
+      ctx.fillText(row.value, rightX, rowY);
+      ctx.font = '500 13px "Segoe UI", system-ui, sans-serif';
+      rowY += 24;
+    }
+
+    ctx.strokeStyle = 'rgba(167, 224, 214, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(leftX, rowY - 4);
+    ctx.lineTo(rightX, rowY - 4);
+    ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.font = '700 15px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = '#f2faf6';
+    ctx.fillText('TOTAL SCORE', leftX, rowY + 14);
+
+    ctx.textAlign = 'right';
+    ctx.font = '700 17px Consolas, "Courier New", monospace';
+    ctx.fillStyle = '#ffd166';
+    ctx.fillText(String(GameState.score), rightX, rowY + 14);
+  }
 
   ctx.restore();
 }

@@ -5,6 +5,7 @@
 
 import { Sprite } from './sprite.js';
 import { evaluateChannelGraph } from './channel.js';
+import { awardFastRestorationBonus } from './scoring.js';
 
 const WATER_FLOW_PIXELS_PER_SECOND = 165;
 const POOL_FILL_RATE_PER_SECOND = 0.6;
@@ -332,6 +333,7 @@ export function updateWater(water, dt, gameState) {
   water.restored = restoredNow;
 
   if (restoredNow && water.pool) {
+    awardFastRestorationBonus(gameState);
     water.pool.fillRatio = Math.min(
       1,
       water.pool.fillRatio + POOL_FILL_RATE_PER_SECOND * dt

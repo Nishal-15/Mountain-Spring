@@ -119,7 +119,6 @@ export class Blocker extends Sprite {
     const points = isFinalClear ? 100 : 25;
 
     this.spawnBurstParticles(isFinalClear ? 16 : 6, isFinalClear);
-    this.spawnScorePopup(`+${points}`, isFinalClear ? '#7ef0a6' : '#9fe2e8');
 
     if (isFinalClear) {
       this.clearing = true;

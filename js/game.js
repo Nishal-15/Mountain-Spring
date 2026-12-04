@@ -23,6 +23,11 @@ import {
   isSpringRestored as checkSpringRestored,
 } from './water.js';
 import { renderDebugHitboxes } from './collision.js';
+import {
+  createScoreBreakdown,
+  updateScorePopups,
+  renderScorePopups,
+} from './scoring.js';
 import { drawMountainScene } from './scene.js';
 import { renderUI } from './ui.js';
 
@@ -69,7 +74,9 @@ export const GameState = {
 
   // Core game metrics stored in one central object
   score: 0,
+  scoreBreakdown: createScoreBreakdown(),
   timer: 0,
+  levelElapsed: 0,
   currentLevel: 1,
   blockagesCleared: 0,
   totalBlockages: 0,
@@ -89,6 +96,7 @@ export const GameState = {
   blockers: [],
   walls: [],
   water: null,
+  popups: [],
   input: null,
   setState,
 };
@@ -151,7 +159,9 @@ export function initGame(input) {
   GameState.state = GAME_STATES.MENU;
   GameState.paused = false;
   GameState.score = 0;
+  GameState.scoreBreakdown = createScoreBreakdown();
   GameState.timer = 0;
+  GameState.levelElapsed = 0;
   GameState.currentLevel = 1;
   GameState.blockagesCleared = 0;
   GameState.springFlowStatus = SPRING_FLOW_STATUS.BLOCKED;
@@ -160,6 +170,7 @@ export function initGame(input) {
   GameState.showHitboxes = false;
   GameState.fps = 0;
   GameState.frameTimeMs = 0;
+  GameState.popups = [];
   GameState.level = getLevelDefinition(0);
   GameState.timer = GameState.level?.timeLimit ?? 0;
   populateWorldSprites();
@@ -180,11 +191,14 @@ export function restartGame() {
   const levelDef = getLevelDefinition(GameState.currentLevel - 1);
   GameState.level = levelDef;
   GameState.score = 0;
+  GameState.scoreBreakdown = createScoreBreakdown();
   GameState.timer = levelDef ? levelDef.timeLimit : 0;
+  GameState.levelElapsed = 0;
   GameState.blockagesCleared = 0;
   GameState.springFlowStatus = SPRING_FLOW_STATUS.BLOCKED;
   GameState.elapsedTime = 0;
   GameState.paused = false;
+  GameState.popups = [];
   populateWorldSprites();
 
   if (
@@ -309,6 +323,8 @@ export function update(dt, input = GameState.input) {
     return;
   }
 
+  GameState.levelElapsed += dt;
+
   // Level 2+ countdown timer (Level 1 has timeLimit === 0 -> no countdown)
   if ((GameState.level?.timeLimit ?? 0) > 0 && GameState.timer > 0) {
     GameState.timer = Math.max(0, GameState.timer - dt);
@@ -322,6 +338,7 @@ export function update(dt, input = GameState.input) {
     updateBlocker(blocker, dt, GameState);
   }
   updateWater(GameState.water, dt, GameState);
+  updateScorePopups(GameState, dt);
 }
 
 /**
@@ -343,6 +360,7 @@ export function render(ctx) {
     renderBlocker(ctx, blocker, GameState);
   }
   renderPlayer(ctx, GameState.player, GameState);
+  renderScorePopups(ctx, GameState);
 
   if (GameState.showHitboxes) {
     renderDebugHitboxes(ctx, GameState);

@@ -7,6 +7,7 @@
 import { Sprite } from './sprite.js';
 import { moveWithCollisions, playerNearBlocker } from './collision.js';
 import { CHANNEL_STATES, evaluateChannelGraph } from './channel.js';
+import { awardBlockerPoints, isEfficientClearOrder } from './scoring.js';
 
 export const DEFAULT_TERRAIN_BOUNDS = Object.freeze({
   minX: 20,
@@ -370,9 +371,11 @@ export function updatePlayer(player, dt, gameState, input = null) {
   // Trigger type-specific blocker interaction on E / Space
   if (player.nearbyBlocker && input?.wasActionJustPressed('interact')) {
     const target = player.nearbyBlocker;
+    const efficientOrder = isEfficientClearOrder(gameState, target.channelId);
     const outcome = target.interact(player);
-    if (outcome.points > 0 && gameState) {
-      gameState.score += outcome.points;
+
+    if (outcome.hit && gameState) {
+      awardBlockerPoints(gameState, target, outcome.startedClear, efficientOrder);
     }
 
     if (outcome.startedClear && gameState) {
